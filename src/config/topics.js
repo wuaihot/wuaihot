@@ -1,4 +1,5 @@
 import { buildFixedLocalePath, normalizeLocale } from "@/utils/locale";
+import { AGGREGATED_TOPIC_LIST } from "@/config/aggregatedTopics";
 
 export const GAME_DEAL_SOURCE_IDS = [
   "ithome-xijiayi",
@@ -59,6 +60,7 @@ export const TOPIC_REGISTRY = [
       ko: "게임 할인",
     },
   },
+  ...AGGREGATED_TOPIC_LIST.map(({ id, path, routeNames, labels }) => ({ id, path, routeNames, labels })),
   {
     id: "gta6",
     path: "/gta6",

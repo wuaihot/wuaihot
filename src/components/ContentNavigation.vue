@@ -93,11 +93,11 @@ const themeStyle = computed(()=>({'--menu-text':theme.value.textColor1,'--menu-m
 const labels = {'zh-CN':['站点内容','首页','更多','专题','赛事','子菜单'],'zh-TW':['網站內容','首頁','更多','專題','賽事','子選單'],en:['Site content','Home','More','Topics','Events','submenu'],ja:['サイト内容','ホーム','その他','特集','大会','サブメニュー'],ko:['사이트 콘텐츠','홈','더 보기','주제','대회','하위 메뉴']};
 const copy = computed(()=>{const a=labels[locale.value]||labels.en;return {navigation:a[0],home:a[1],more:a[2],topics:a[3],events:a[4],submenu:a[5]};});
 const submenuLabels = {
-  'zh-CN': { aiRank: 'AI热榜', aiTopic: '全网聚合看板', aiQuota: '额度重置监控', gamesRank: '游戏热榜', gameDeals: '游戏优惠专题', gta6: 'GTA 6 专题', entRank: '文娱热榜', chigua: '全网吃瓜雷达' },
-  'zh-TW': { aiRank: 'AI熱榜', aiTopic: '全網聚合看板', aiQuota: '額度重置監控', gamesRank: '遊戲熱榜', gameDeals: '遊戲優惠專題', gta6: 'GTA 6 專題', entRank: '文娛熱榜', chigua: '全網吃瓜雷達' },
-  en: { aiRank: 'AI Rankings', aiTopic: 'AI Live Board', aiQuota: 'Quota Reset Radar', gamesRank: 'Game Rankings', gameDeals: 'Game Deals', gta6: 'GTA 6 Hub', entRank: 'Entertainment', chigua: 'Entertainment Buzz' },
-  ja: { aiRank: 'AIランキング', aiTopic: 'AI総合ボード', aiQuota: 'クォータ監視', gamesRank: 'ゲームランキング', gameDeals: 'ゲームセール', gta6: 'GTA 6 特集', entRank: 'エンタメ', chigua: '話題レーダー' },
-  ko: { aiRank: 'AI 랭킹', aiTopic: 'AI 통합 보드', aiQuota: '할당량 모니터', gamesRank: '게임 랭킹', gameDeals: '게임 할인', gta6: 'GTA 6 허브', entRank: '엔터테인먼트', chigua: '화제 레이더' },
+  'zh-CN': { aiRank: 'AI热榜', aiTopic: '全网聚合看板', aiQuota: '额度重置监控', gamesRank: '游戏热榜', gameDeals: '游戏优惠专题', gta6: 'GTA 6 专题', entRank: '文娱热榜', chigua: '全网吃瓜雷达', techRank: '科技热榜', devRadar: '开源与开发者雷达', securityRadar: '安全与漏洞情报', financeRank: '财经热榜', financePulse: '财经快讯聚合' },
+  'zh-TW': { aiRank: 'AI熱榜', aiTopic: '全網聚合看板', aiQuota: '額度重置監控', gamesRank: '遊戲熱榜', gameDeals: '遊戲優惠專題', gta6: 'GTA 6 專題', entRank: '文娛熱榜', chigua: '全網吃瓜雷達', techRank: '科技熱榜', devRadar: '開源與開發者雷達', securityRadar: '安全與漏洞情報', financeRank: '財經熱榜', financePulse: '財經快訊聚合' },
+  en: { aiRank: 'AI Rankings', aiTopic: 'AI Live Board', aiQuota: 'Quota Reset Radar', gamesRank: 'Game Rankings', gameDeals: 'Game Deals', gta6: 'GTA 6 Hub', entRank: 'Entertainment', chigua: 'Entertainment Buzz', techRank: 'Tech Rankings', devRadar: 'Dev & OSS Radar', securityRadar: 'Security & CVE', financeRank: 'Finance Rankings', financePulse: 'Markets Pulse' },
+  ja: { aiRank: 'AIランキング', aiTopic: 'AI総合ボード', aiQuota: 'クォータ監視', gamesRank: 'ゲームランキング', gameDeals: 'ゲームセール', gta6: 'GTA 6 特集', entRank: 'エンタメ', chigua: '話題レーダー', techRank: 'テックランキング', devRadar: '開発者・OSSレーダー', securityRadar: 'セキュリティ情報', financeRank: '金融ランキング', financePulse: '金融・市場パルス' },
+  ko: { aiRank: 'AI 랭킹', aiTopic: 'AI 통합 보드', aiQuota: '할당량 모니터', gamesRank: '게임 랭킹', gameDeals: '게임 할인', gta6: 'GTA 6 허브', entRank: '엔터테인먼트', chigua: '화제 레이더', techRank: '테크 랭킹', devRadar: '개발자·OSS 레이더', securityRadar: '보안·취약점 레이더', financeRank: '금융 랭킹', financePulse: '금융·시장 펄스' },
 };
 // The site header only displays categories. Building platform and variant nodes
 // here eagerly evaluates the full ranking tree on every direct page visit.
@@ -118,6 +118,15 @@ const categorySubmenus = computed(()=>{
       { id: 'games-rank', label: sub.gamesRank, to: { path: buildFixedLocalePath(loc, '/category/games') }, prefixes: ['/category/games'] },
       { id: 'game-deals', label: sub.gameDeals, to: { path: buildFixedLocalePath(loc, '/topic/game-deals') }, prefixes: ['/topic/game-deals'] },
       { id: 'gta6-radar', label: sub.gta6, to: { path: buildFixedLocalePath(loc, '/gta6') }, prefixes: ['/gta6'] },
+    ],
+    tech: [
+      { id: 'tech-rank', label: sub.techRank, to: { path: buildFixedLocalePath(loc, '/category/tech') }, prefixes: ['/category/tech'] },
+      { id: 'dev-radar', label: sub.devRadar, to: { path: buildFixedLocalePath(loc, '/topic/dev-radar') }, prefixes: ['/topic/dev-radar'] },
+      { id: 'security-radar', label: sub.securityRadar, to: { path: buildFixedLocalePath(loc, '/topic/security-radar') }, prefixes: ['/topic/security-radar'] },
+    ],
+    finance: [
+      { id: 'finance-rank', label: sub.financeRank, to: { path: buildFixedLocalePath(loc, '/category/finance') }, prefixes: ['/category/finance'] },
+      { id: 'finance-pulse', label: sub.financePulse, to: { path: buildFixedLocalePath(loc, '/topic/finance-pulse') }, prefixes: ['/topic/finance-pulse'] },
     ],
     entertainment: [
       { id: 'ent-rank', label: sub.entRank, to: { path: buildFixedLocalePath(loc, '/category/entertainment') }, prefixes: ['/category/entertainment'] },

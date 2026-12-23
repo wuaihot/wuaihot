@@ -312,6 +312,13 @@ const CLUSTER_COPY = {
     woolTopic: "实时羊毛雷达",
     entCategory: "文娱热榜",
     chiguaTopic: "全网吃瓜雷达",
+    financeCategory: "财经热榜",
+    financePulse: "财经快讯聚合",
+    techCategory: "科技热榜",
+    devRadar: "开源与开发者雷达",
+    securityRadar: "安全与漏洞情报",
+    newsCategory: "新闻热榜",
+    globalNews: "全球主流头条",
   },
   "zh-TW": {
     navLabel: "板塊導覽",
@@ -444,6 +451,9 @@ const clusterKey = computed(() => {
     if (id === "game-deals") return "games";
     if (id === "wool") return "wool";
     if (id === "chigua") return "entertainment";
+    if (id === "finance-pulse") return "finance";
+    if (id === "dev-radar" || id === "security-radar") return "tech";
+    if (id === "global-news") return "news";
     return "";
   }
   const topId = categoryTrail.value[0]?.id || currentCategory.value?.id || "";
@@ -451,6 +461,9 @@ const clusterKey = computed(() => {
   if (topId === "games") return "games";
   if (currentCategory.value?.id === "life-deals" || topId === "life") return "wool";
   if (topId === "entertainment") return "entertainment";
+  if (topId === "finance") return "finance";
+  if (topId === "tech") return "tech";
+  if (topId === "news") return "news";
   return "";
 });
 
@@ -481,6 +494,25 @@ const clusterTabs = computed(() => {
     return [
       { id: "wool-cat", label: c.woolCategory, icon: "rank", to: buildFixedLocalePath(loc, "/category/deals"), active: inCategory },
       { id: "wool-topic", label: c.woolTopic, icon: "radar", to: buildFixedLocalePath(loc, "/topic/wool"), active: rk === "topic" && topicId === "wool", cta: true },
+    ];
+  }
+  if (key === "finance") {
+    return [
+      { id: "finance-cat", label: c.financeCategory || "财经热榜", icon: "rank", to: buildFixedLocalePath(loc, "/category/finance"), active: inCategory },
+      { id: "finance-pulse", label: c.financePulse || "财经快讯聚合", icon: "board", to: buildFixedLocalePath(loc, "/topic/finance-pulse"), active: rk === "topic" && topicId === "finance-pulse", cta: true, liveDot: true },
+    ];
+  }
+  if (key === "tech") {
+    return [
+      { id: "tech-cat", label: c.techCategory || "科技热榜", icon: "rank", to: buildFixedLocalePath(loc, "/category/tech"), active: inCategory },
+      { id: "dev-radar", label: c.devRadar || "开源与开发者雷达", icon: "board", to: buildFixedLocalePath(loc, "/topic/dev-radar"), active: rk === "topic" && topicId === "dev-radar" },
+      { id: "security-radar", label: c.securityRadar || "安全与漏洞情报", icon: "radar", to: buildFixedLocalePath(loc, "/topic/security-radar"), active: rk === "topic" && topicId === "security-radar", cta: true },
+    ];
+  }
+  if (key === "news") {
+    return [
+      { id: "news-cat", label: c.newsCategory || "新闻热榜", icon: "rank", to: buildFixedLocalePath(loc, "/category/news"), active: inCategory },
+      { id: "global-news", label: c.globalNews || "全球主流头条", icon: "board", to: buildFixedLocalePath(loc, "/topic/global-news"), active: rk === "topic" && topicId === "global-news", cta: true },
     ];
   }
   if (key === "entertainment") {

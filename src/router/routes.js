@@ -8,6 +8,7 @@ import {
   GTA6_SUBROUTE_METADATA,
   WOOL_TOPIC_METADATA,
 } from "@/config/site-metadata.mjs";
+import { AGGREGATED_TOPIC_LIST, getAggregatedTopicMeta } from "@/config/aggregatedTopics";
 
 const localePattern = ":lang(en|zh-tw|ja|ko)";
 
@@ -485,6 +486,19 @@ const routes = [
     },
     component: () => import("@/views/WoolTopic.vue"),
   },
+  ...AGGREGATED_TOPIC_LIST.flatMap((topic) => {
+    const buildMeta = () => ({
+      topicId: topic.id,
+      title: topic.meta["zh-CN"].title,
+      seoTitle: ({ locale }) => `${(getAggregatedTopicMeta(topic.id, locale) || topic.meta["zh-CN"]).title} | ${locale === "en" ? "wuaihot" : "吾爱热榜"}`,
+      description: ({ locale }) => (getAggregatedTopicMeta(topic.id, locale) || topic.meta["zh-CN"]).description,
+      jsonLd: ({ canonical, title, description }) => ({ "@context": "https://schema.org", "@type": "CollectionPage", name: title, description, url: canonical }),
+    });
+    return [
+      { path: topic.path, name: topic.routeNames[0], meta: buildMeta(), component: () => import("@/views/AggregatedTopic.vue") },
+      { path: `/${localePattern}${topic.path}`, name: topic.routeNames[1], meta: buildMeta(), component: () => import("@/views/AggregatedTopic.vue") },
+    ];
+  }),
   {
     path: "/topic/game-deals",
     name: "game-deals-topic",

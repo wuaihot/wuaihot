@@ -167,7 +167,7 @@ const routeViewKey = computed(() => {
   const currentRoute = router.currentRoute.value;
   const routeName = String(currentRoute?.name || "");
   if (["list", "list-locale", "list-legacy"].includes(routeName)) return `ranking-reader:${currentRoute.params.locale || 'zh-CN'}`;
-  if (/^(chigua|ai|wool|game-deals)-topic(?:-locale)?$/.test(routeName)) return currentRoute?.path || "/";
+  if (/^(chigua|ai|wool|game-deals)-topic(?:-locale)?$/.test(routeName) || /^(finance-pulse|dev-radar|security-radar|global-news)-topic(?:-locale)?$/.test(routeName)) return currentRoute?.path || "/";
   if (/^ai-quota-radar(?:-vendor)?(?:-locale)?$/.test(routeName)) return currentRoute?.path || "/";
   if (routeName === "event" || routeName === "event-locale") {
     return currentRoute?.path || "/";
@@ -197,7 +197,7 @@ const showSpeedInsights =
     (window.location.hostname !== "127.0.0.1" &&
       window.location.hostname !== "localhost"));
 
-const isTopicRoute = computed(() => /^(chigua|ai|wool|game-deals)-topic(?:-locale)?$/.test(String(router.currentRoute.value.name || "")));
+const isTopicRoute = computed(() => /^(chigua|ai|wool|game-deals|finance-pulse|dev-radar|security-radar|global-news)-topic(?:-locale)?$/.test(String(router.currentRoute.value.name || "")));
 const isSplitTopicRoute = computed(() => /^(chigua|ai)-topic(?:-locale)?$/.test(String(router.currentRoute.value.name || "")));
 const headerExpanded = computed(() => !store.compactMode);
 const clampLayoutWidth = (value, fallback, min, max) => {
@@ -238,6 +238,14 @@ const autoRefreshRouteNames = new Set([
   "wool-topic-locale",
   "game-deals-topic",
   "game-deals-topic-locale",
+  "finance-pulse-topic",
+  "finance-pulse-topic-locale",
+  "dev-radar-topic",
+  "dev-radar-topic-locale",
+  "security-radar-topic",
+  "security-radar-topic-locale",
+  "global-news-topic",
+  "global-news-topic-locale",
   "chigua-topic",
   "chigua-topic-locale",
   "ai-topic",

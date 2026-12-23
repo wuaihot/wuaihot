@@ -206,10 +206,13 @@ const copyZh = {
 const copy = computed(() => (isEn.value ? copyEn : copyZh));
 
 const bentoCards = computed(() => [
-  { id: "ai-topic", badge: "AI 聚合", tone: "is-red", title: isEn.value ? "AI Intelligence Hub" : "全球 AI 模型榜与一手动态", sub: isEn.value ? "Models · Official releases · Key builders" : "大模型榜单 · 官方动态 · AI 人物同屏", to: buildFixedLocalePath(locale.value, "/topic/ai") },
-  { id: "quota-radar", badge: "实时监测", tone: "is-green", title: isEn.value ? "AI Quota Reset Radar" : "AI 额度重置雷达", sub: isEn.value ? "Claude · Codex · Gemini · Grok resets" : "四平台官网清零公告、重置卡与社区实测", to: buildFixedLocalePath(locale.value, "/ai-quota-radar") },
-  { id: "game-deals", badge: "专题聚合", tone: "is-blue", title: isEn.value ? "Game Deals & Freebies" : "游戏折扣与喜加一", sub: isEn.value ? "Steam · Epic · GOG · Xiaoheihe" : "聚合 Steam / Epic / GOG / 小黑盒史低", to: buildFixedLocalePath(locale.value, "/topic/game-deals") },
-  { id: "home-live", badge: "全网热榜", tone: "is-amber", title: isEn.value ? "Cross-Platform Trends" : "全网热搜与全球股指", sub: isEn.value ? "News · Finance · Dev · Global Media" : "新闻 · 科技开发 · 财经股指 · 国际大报", to: homePath.value },
+  { id: "ai-topic", badge: isEn.value ? "AI Hub" : "AI 聚合", tone: "is-red", title: isEn.value ? "AI Intelligence Hub" : "全球 AI 模型榜与一手动态", sub: isEn.value ? "Models · Official releases · Key builders" : "大模型榜单 · 官方动态 · AI 人物同屏", to: buildFixedLocalePath(locale.value, "/topic/ai") },
+  { id: "quota-radar", badge: isEn.value ? "Live Radar" : "实时监测", tone: "is-green", title: isEn.value ? "AI Quota Reset Radar" : "AI 额度重置雷达", sub: isEn.value ? "Claude · Codex · Gemini · Grok resets" : "四平台官网清零公告、重置卡与社区实测", to: buildFixedLocalePath(locale.value, "/ai-quota-radar") },
+  { id: "game-deals", badge: isEn.value ? "Topic Hub" : "专题聚合", tone: "is-blue", title: isEn.value ? "Game Deals & Freebies" : "游戏折扣与喜加一", sub: isEn.value ? "Steam · Epic · GOG · Xiaoheihe" : "聚合 Steam / Epic / GOG / 小黑盒史低", to: buildFixedLocalePath(locale.value, "/topic/game-deals") },
+  { id: "finance-pulse", badge: isEn.value ? "Markets" : "财经聚合", tone: "is-amber", title: isEn.value ? "Markets & Finance Pulse" : "全球财经快讯与市场聚合榜", sub: isEn.value ? "24/7 Wires · Indices · Polymarket · Fed" : "7×24 电报 · 全球股指 · Polymarket · 央行监管", to: buildFixedLocalePath(locale.value, "/topic/finance-pulse") },
+  { id: "dev-radar", badge: isEn.value ? "Open Source" : "开发雷达", tone: "is-blue", title: isEn.value ? "Developer & OSS Radar" : "开发者与开源趋势聚合榜", sub: isEn.value ? "GitHub · HN · Product Hunt · V2EX · Qiita" : "GitHub · HN · Product Hunt · V2EX · 掘金", to: buildFixedLocalePath(locale.value, "/topic/dev-radar") },
+  { id: "security-radar", badge: isEn.value ? "SecOps" : "安全情报", tone: "is-red", title: isEn.value ? "Security & CVE Radar" : "网络安全与漏洞情报聚合榜", sub: isEn.value ? "THN · Krebs · Google/MS Security · Talos" : "THN · Krebs · 谷歌/微软安全 · Talos · SANS", to: buildFixedLocalePath(locale.value, "/topic/security-radar") },
+  { id: "global-news", badge: isEn.value ? "World Desk" : "全球头条", tone: "is-green", title: isEn.value ? "Global Headlines" : "全球主流媒体头条聚合榜", sub: isEn.value ? "NYT · BBC · Guardian · NHK · Al Jazeera" : "纽约时报 · BBC · 卫报 · NHK · 澎湃同屏对照", to: buildFixedLocalePath(locale.value, "/topic/global-news") },
 ]);
 
 const activePreview = ref("home-light");
@@ -228,11 +231,11 @@ const allSources = computed(() => {
   const list = Array.isArray(store.defaultNewsArr) && store.defaultNewsArr.length ? store.defaultNewsArr : store.newsArr || [];
   return list.filter((item) => item && item.name);
 });
-const totalSources = computed(() => allSources.value.length);
-
 const sourceGroups = computed(() => {
   const cats = Array.isArray(store.categories) ? store.categories : [];
-  const topCats = cats.filter((c) => c && !c.parentId && c.id !== "all" && c.name !== "全部" && c.name !== "综合");
+  const topCats = cats
+    .filter((c) => c && !c.parentId && c.id !== "all" && c.name !== "全部")
+    .sort((a, b) => (a.navOrder ?? a.order ?? 999) - (b.navOrder ?? b.order ?? 999));
   const catById = new Map(cats.map((c) => [c.id, c]));
   const catByName = new Map(cats.map((c) => [c.name, c]));
   const resolveTop = (item) => {
@@ -242,14 +245,24 @@ const sourceGroups = computed(() => {
     return c && c.id !== "all" ? c : null;
   };
   const bucket = new Map();
-  topCats.forEach((c) => bucket.set(c.id, { id: c.id, name: c.name, label: getCategoryLabel(c, locale.value), to: buildCategoryPath(locale.value, getCategorySlugByName(c.name, cats)), items: [] }));
+  topCats.forEach((c) => {
+    const label = getCategoryLabel(c.name || c.id, locale.value) || c.name;
+    bucket.set(c.id, {
+      id: c.id,
+      name: c.name,
+      label,
+      to: buildCategoryPath(locale.value, getCategorySlugByName(c.name, cats)),
+      items: [],
+    });
+  });
   const seen = new Set();
   allSources.value.forEach((src) => {
     if (seen.has(src.name)) return;
     seen.add(src.name);
     const top = resolveTop(src);
-    if (!top || !bucket.has(top.id)) return;
-    bucket.get(top.id).items.push({
+    const target = top && bucket.has(top.id) ? bucket.get(top.id) : bucket.get("general");
+    if (!target) return;
+    target.items.push({
       name: src.name,
       label: getSourceLabel(src.name, locale.value, src.label || src.name),
       to: buildRankPath(locale.value, src.name),
@@ -257,6 +270,10 @@ const sourceGroups = computed(() => {
   });
   return Array.from(bucket.values()).filter((g) => g.items.length > 0);
 });
+
+const totalSources = computed(() =>
+  sourceGroups.value.reduce((sum, g) => sum + g.items.length, 0) || allSources.value.length,
+);
 
 const visibleSourceGroups = computed(() =>
   activeCatId.value === "all" ? sourceGroups.value : sourceGroups.value.filter((g) => g.id === activeCatId.value),

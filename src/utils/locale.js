@@ -216,6 +216,10 @@ export const buildLocalePathFromRoute = (route, locale = DEFAULT_LOCALE) => {
     pathWithoutLocale === "/topic/wool" ||
     pathWithoutLocale === "/topic/game-deals" ||
     pathWithoutLocale === "/topic/ai" ||
+    pathWithoutLocale === "/topic/finance-pulse" ||
+    pathWithoutLocale === "/topic/dev-radar" ||
+    pathWithoutLocale === "/topic/security-radar" ||
+    pathWithoutLocale === "/topic/global-news" ||
     pathWithoutLocale === "/test" ||
     pathWithoutLocale === "/403" ||
     pathWithoutLocale === "/404" ||

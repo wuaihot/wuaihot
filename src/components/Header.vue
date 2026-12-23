@@ -48,7 +48,7 @@ const githubRepoLabel = computed(()=>({'zh-CN':'GitHub 开源仓库','zh-TW':'Gi
 const siteLogoUrl = getPublicAssetUrl("/ico/wuaihot.svg");
 const timeInterval = ref(null), showRefresh = ref(false), countdownText = ref(""), countdownTimer = ref(null);
 const isSettingPage = computed(()=>["setting","setting-locale"].includes(router.currentRoute.value?.name));
-const isRefreshEnabledRoute = name=>["home","home-locale","category","category-locale","list","list-locale","list-legacy","wool-topic","wool-topic-locale","game-deals-topic","game-deals-topic-locale","chigua-topic","chigua-topic-locale","ai-topic","ai-topic-locale","ai-quota-radar","ai-quota-radar-locale","ai-quota-radar-vendor","ai-quota-radar-vendor-locale","gta6-radar","gta6-radar-locale","gta6-radar-section","gta6-radar-section-locale","event","event-locale","setting","setting-locale"].includes(name);
+const isRefreshEnabledRoute = name=>["home","home-locale","category","category-locale","list","list-locale","list-legacy","wool-topic","wool-topic-locale","game-deals-topic","game-deals-topic-locale","finance-pulse-topic","finance-pulse-topic-locale","dev-radar-topic","dev-radar-topic-locale","security-radar-topic","security-radar-topic-locale","global-news-topic","global-news-topic-locale","chigua-topic","chigua-topic-locale","ai-topic","ai-topic-locale","ai-quota-radar","ai-quota-radar-locale","ai-quota-radar-vendor","ai-quota-radar-vendor-locale","gta6-radar","gta6-radar-locale","gta6-radar-section","gta6-radar-section-locale","event","event-locale","setting","setting-locale"].includes(name);
 const canManualRefresh = computed(()=>showRefresh.value && !isSettingPage.value);
 const manualRefresh = () => {
   if (!canManualRefresh.value) return;
