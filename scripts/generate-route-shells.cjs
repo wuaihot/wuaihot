@@ -18,8 +18,10 @@ const siteMetadataPath = path.join(repoRoot, "src", "config", "site-metadata.mjs
 const taxonomySourcePath = path.join(repoRoot, "src", "config", "taxonomy-v3.js");
 
 const SYSTEM_ROUTES = [
+  { pathname: "/search", seoKey: "search", robots: "noindex,nofollow" },
   { pathname: "/setting", seoKey: "setting", robots: "noindex,nofollow" },
   { pathname: "/analytics", seoKey: "analytics", robots: "noindex,nofollow" },
+  { pathname: "/about", seoKey: "about", robots: "index,follow" },
   { pathname: "/privacy", seoKey: "privacy", robots: "noindex,nofollow" },
   { pathname: "/test", seoKey: "test", robots: "noindex,nofollow" },
   { pathname: "/403", seoKey: "forbidden", robots: "noindex,nofollow" },
@@ -939,6 +941,10 @@ async function main() {
   const builtinCategories = parseConstant(siteMetadataSource, "BUILTIN_CATEGORIES");
   const woolTopicMetadata = parseConstant(siteMetadataSource, "WOOL_TOPIC_METADATA");
   const aiTopicMetadata = parseConstant(siteMetadataSource, "AI_TOPIC_METADATA");
+  const aiQuotaRadarMetadata = parseConstant(siteMetadataSource, "AI_QUOTA_RADAR_METADATA");
+  const aiQuotaVendorMetadata = parseConstant(siteMetadataSource, "AI_QUOTA_VENDOR_METADATA");
+  const gta6RadarMetadata = parseConstant(siteMetadataSource, "GTA6_RADAR_METADATA");
+  const gta6SubrouteMetadata = parseConstant(siteMetadataSource, "GTA6_SUBROUTE_METADATA");
   const gameDealsTopicMetadata = parseConstant(siteMetadataSource, "GAME_DEALS_TOPIC_METADATA");
   const chiguaTopicMetadata = parseConstant(siteMetadataSource, "CHIGUA_TOPIC_METADATA");
   const eventHubMetadata = parseConstant(siteMetadataSource, "EVENT_HUB_METADATA");
@@ -1449,6 +1455,121 @@ async function main() {
       aiTopicPathname,
       buildAiTopicMeta(localeMeta, aiTopicPathname)
     );
+
+    const aiQuotaRadarPathname = withLocalePrefix(localeMeta, "/ai-quota-radar");
+    const aiQuotaMeta = aiQuotaRadarMetadata[localeMeta.code] || aiQuotaRadarMetadata["zh-CN"] || {};
+    const aiQuotaTitle = aiQuotaMeta.seoTitle || aiQuotaMeta.title || "AI Quota Reset Radar";
+    const aiQuotaDesc = aiQuotaMeta.seoDescription || aiQuotaMeta.description || "Multi-vendor AI quota reset monitor.";
+    const homeLabel = messages[localeMeta.code]?.navigation?.home || messages["zh-CN"]?.navigation?.home || "首页";
+    const aiCat = builtinCategories.find((c) => c.slug === "ai");
+    const aiCatLabel = aiCat?.labels?.[localeMeta.code] || aiCat?.name || "AI";
+    const quotaHomeBreadcrumb = buildBreadcrumbJsonLd([
+      { name: homeLabel, url: buildAbsoluteUrl(homePathname) },
+      { name: aiCatLabel, url: buildAbsoluteUrl(withLocalePrefix(localeMeta, "/category/ai")) },
+      { name: aiQuotaMeta.title || "AI Quota Radar", url: buildAbsoluteUrl(aiQuotaRadarPathname) },
+    ]);
+    writeRouteShell(aiQuotaRadarPathname, {
+      title: aiQuotaTitle,
+      description: aiQuotaDesc,
+      keywords: aiQuotaMeta.seoKeywords || mergeKeywords(aiQuotaTitle, brandNameZh),
+      canonical: buildAbsoluteUrl(aiQuotaRadarPathname),
+      htmlLang: localeMeta.htmlLang,
+      robots: "index,follow",
+      alternateLinks: buildAlternateLinks("/ai-quota-radar", supportedLocales),
+      breadcrumbJsonLd: quotaHomeBreadcrumb,
+      jsonLd: buildWebPageJsonLd({
+        title: aiQuotaTitle,
+        description: aiQuotaDesc,
+        canonical: buildAbsoluteUrl(aiQuotaRadarPathname),
+        htmlLang: localeMeta.htmlLang,
+      }),
+    });
+
+    Object.entries(aiQuotaVendorMetadata || {}).forEach(([vendorSlug, vendorConfig]) => {
+      const basePath = `/ai-quota-radar/${vendorSlug}`;
+      const vendorPathname = withLocalePrefix(localeMeta, basePath);
+      const vMeta = vendorConfig?.[localeMeta.code] || vendorConfig?.["zh-CN"] || {};
+      const vTitle = vMeta.seoTitle || vMeta.title || vendorConfig?.name || vendorSlug;
+      const vDesc = vMeta.seoDescription || aiQuotaDesc;
+      writeRouteShell(vendorPathname, {
+        title: vTitle,
+        description: vDesc,
+        keywords: vMeta.seoKeywords || aiQuotaMeta.seoKeywords || mergeKeywords(vTitle, brandNameZh),
+        canonical: buildAbsoluteUrl(vendorPathname),
+        htmlLang: localeMeta.htmlLang,
+        robots: "index,follow",
+        alternateLinks: buildAlternateLinks(basePath, supportedLocales),
+        breadcrumbJsonLd: buildBreadcrumbJsonLd([
+          { name: homeLabel, url: buildAbsoluteUrl(homePathname) },
+          { name: aiCatLabel, url: buildAbsoluteUrl(withLocalePrefix(localeMeta, "/category/ai")) },
+          { name: aiQuotaMeta.title || "AI Quota Radar", url: buildAbsoluteUrl(aiQuotaRadarPathname) },
+          { name: vendorConfig?.name || vendorSlug, url: buildAbsoluteUrl(vendorPathname) },
+        ]),
+        jsonLd: buildWebPageJsonLd({
+          title: vTitle,
+          description: vDesc,
+          canonical: buildAbsoluteUrl(vendorPathname),
+          htmlLang: localeMeta.htmlLang,
+        }),
+      });
+    });
+
+    const gta6Pathname = withLocalePrefix(localeMeta, "/gta6");
+    const gta6Meta = gta6RadarMetadata[localeMeta.code] || gta6RadarMetadata["zh-CN"] || {};
+    const gta6Title = gta6Meta.seoTitle || gta6Meta.title || "GTA 6 Hub";
+    const gta6Desc = gta6Meta.seoDescription || "GTA 6 patch, PC port, FPS unlock, guides and interactive map radar.";
+    const gamesCat = builtinCategories.find((c) => c.slug === "games");
+    const gamesCatLabel = gamesCat?.labels?.[localeMeta.code] || gamesCat?.name || "游戏";
+    const gta6HomeBreadcrumb = buildBreadcrumbJsonLd([
+      { name: homeLabel, url: buildAbsoluteUrl(homePathname) },
+      { name: gamesCatLabel, url: buildAbsoluteUrl(withLocalePrefix(localeMeta, "/category/games")) },
+      { name: gta6Meta.title || "GTA 6 Hub", url: buildAbsoluteUrl(gta6Pathname) },
+    ]);
+    writeRouteShell(gta6Pathname, {
+      title: gta6Title,
+      description: gta6Desc,
+      keywords: gta6Meta.seoKeywords || mergeKeywords(gta6Title, brandNameZh),
+      canonical: buildAbsoluteUrl(gta6Pathname),
+      htmlLang: localeMeta.htmlLang,
+      robots: "index,follow",
+      alternateLinks: buildAlternateLinks("/gta6", supportedLocales),
+      breadcrumbJsonLd: gta6HomeBreadcrumb,
+      jsonLd: buildWebPageJsonLd({
+        title: gta6Title,
+        description: gta6Desc,
+        canonical: buildAbsoluteUrl(gta6Pathname),
+        htmlLang: localeMeta.htmlLang,
+      }),
+    });
+
+    Object.entries(gta6SubrouteMetadata || {}).forEach(([sectionSlug, sectionConfig]) => {
+      const basePath = `/gta6/${sectionSlug}`;
+      const sectionPathname = withLocalePrefix(localeMeta, basePath);
+      const sMeta = sectionConfig?.[localeMeta.code] || sectionConfig?.["zh-CN"] || {};
+      const sTitle = sMeta.seoTitle || sMeta.title || sectionSlug;
+      const sDesc = sMeta.seoDescription || gta6Desc;
+      writeRouteShell(sectionPathname, {
+        title: sTitle,
+        description: sDesc,
+        keywords: sMeta.seoKeywords || gta6Meta.seoKeywords || mergeKeywords(sTitle, brandNameZh),
+        canonical: buildAbsoluteUrl(sectionPathname),
+        htmlLang: localeMeta.htmlLang,
+        robots: "index,follow",
+        alternateLinks: buildAlternateLinks(basePath, supportedLocales),
+        breadcrumbJsonLd: buildBreadcrumbJsonLd([
+          { name: homeLabel, url: buildAbsoluteUrl(homePathname) },
+          { name: gamesCatLabel, url: buildAbsoluteUrl(withLocalePrefix(localeMeta, "/category/games")) },
+          { name: gta6Meta.title || "GTA 6 Hub", url: buildAbsoluteUrl(gta6Pathname) },
+          { name: sMeta.title || sectionSlug, url: buildAbsoluteUrl(sectionPathname) },
+        ]),
+        jsonLd: buildWebPageJsonLd({
+          title: sTitle,
+          description: sDesc,
+          canonical: buildAbsoluteUrl(sectionPathname),
+          htmlLang: localeMeta.htmlLang,
+        }),
+      });
+    });
 
     const chiguaTopicPathname = withLocalePrefix(localeMeta, "/topic/chigua");
     writeRouteShell(

@@ -248,26 +248,31 @@ assert.match(hotList, /class="hot-list"[\s\S]{0,120}'is-compact': store\.compact
 assert.match(component, /store\.showDetailImages/);
 assert.match(component, /store\.showStreamImages/);
 assert.match(listView, /store\.showDetailImages/);
-assert.doesNotMatch(generalSettings, /v-model:value="homeCardColumns"/);
-assert.doesNotMatch(generalSettings, /v-model:value="homeCompactColumns"/);
-assert.doesNotMatch(generalSettings, /v-model:value="showCardImages"/);
-assert.doesNotMatch(generalSettings, /v-model:value="showStreamImages"/);
-assert.doesNotMatch(generalSettings, /v-model:value="showDetailImages"/);
-assert.doesNotMatch(generalSettings, /v-model:value="showPreviewImages"/);
-assert.doesNotMatch(generalSettings, /settings\.showPinnedRankings/);
+assert.match(generalSettings, /v-model:value="compactMode"/);
+assert.match(generalSettings, /v-model:value="homeCardColumns"/);
+assert.match(generalSettings, /v-model:value="homeCompactColumns"/);
+assert.match(generalSettings, /v-model:value="showImages"/);
+assert.match(generalSettings, /v-model:value="showCardImages"/);
+assert.match(generalSettings, /v-model:value="showStreamImages"/);
+assert.match(generalSettings, /v-model:value="showDetailImages"/);
+assert.match(generalSettings, /v-model:value="showPreviewImages"/);
+assert.match(generalSettings, /settings\.showPinnedRankings/);
 assert.doesNotMatch(settingsModal, /value: "categories"/);
 assert.doesNotMatch(settingsModal, /value: "ranking"/);
 assert.match(hotboardManager, /v-model:value="store\.compactMode"/);
 assert.match(hotboardManager, /store\.homeCompactColumns/);
 assert.match(hotboardManager, /store\.homeCardColumns/);
-assert.match(hotboardManager, /v-model:value="store\.showPinnedRankings"/);
-assert.match(hotboardManager, /v-model:value="store\.showImages"/);
-assert.match(hotboardManager, /showCardImages/);
-assert.match(hotboardManager, /showStreamImages/);
-assert.match(hotboardManager, /showDetailImages/);
-assert.match(hotboardManager, /showPreviewImages/);
+assert.doesNotMatch(hotboardManager, /v-model:value="store\.showPinnedRankings"/);
+assert.doesNotMatch(hotboardManager, /v-model:value="store\.showImages"/);
+assert.doesNotMatch(hotboardManager, /showCardImages|showStreamImages|showDetailImages|showPreviewImages/);
 assert.match(hotboardManager, /--manager-grid-columns/);
-assert.match(hotboardManager, /is-current/);
+assert.match(hotboardManager, /\.hotboard-manager :deep\(\.n-card-content\)/);
+assert.match(hotboardManager, /\.hotboard-manager :deep\(\.n-card-content\)[\s\S]{0,160}display:\s*flex;[\s\S]{0,120}flex-direction:\s*column;/);
+assert.match(hotboardManager, /sourceMatchesCategoryScope/);
+assert.match(hotboardManager, /useTrendsCatalogRevision/);
+assert.match(listView, /sourceMatchesCategoryScope/);
+assert.match(hotboardManager, /\.manager-layout[\s\S]{0,180}grid-template-rows:\s*minmax\(0,\s*1fr\);/);
+assert.match(hotboardManager, /\.boards-panel[\s\S]{0,140}overflow-y:\s*auto;/);
 assert.match(hotboardManager, /getTrendsCatalogSources/);
 assert.match(
   hotboardManager,
@@ -411,7 +416,7 @@ assert.match(component, /@media \(max-width: 820px\)[\s\S]*overflow-x: auto/);
 assert.match(component, /setTocSourceRef/);
 assert.match(component, /ensureActiveSourceVisible/);
 assert.match(component, /const remembered = readSourceSubtype\(source\.name\)/);
-assert.match(component, /const options = getSourceSubtypeOptions\(source\.name\)/);
+assert.match(component, /const options = getSourceVariantOptions\(source\.name\)/);
 assert.match(component, /options\.length[\s\S]{0,120}resolveSourceSubtype\(options, remembered\)[\s\S]{0,80}: remembered/);
 assert.match(component, /selectSourceVariant/);
 assert.match(component, /if \(!isQuickPreview && resolved\) persistSourceSubtype/);
@@ -1043,13 +1048,13 @@ for (const [name, source] of [
 ]) {
   assert.match(
     source,
-    /&\.one,[\s\S]{0,80}&\.two,[\s\S]{0,80}&\.three \{[\s\S]{0,180}background-color: var\(--n-border-color\)[\s\S]{0,120}font-size: 14px[\s\S]{0,100}font-weight: 820/,
-    `${name} top-three ranks must keep the neutral rank tile while emphasizing the numeral`,
+    /&\.one,[\s\S]{0,80}&\.two,[\s\S]{0,80}&\.three \{[\s\S]{0,120}color: #fff/,
+    `${name} top-three ranks must use crisp inverse numeral ink over saturated rank pills`,
   );
-  assert.doesNotMatch(
+  assert.match(
     source,
-    /&\.one \{[\s\S]{0,80}background-color: #ea444d|&\.two \{[\s\S]{0,80}background-color: #ed702d|&\.three \{[\s\S]{0,80}background-color: #eead3f/,
-    `${name} top-three ranks must not restore solid attention-grabbing backgrounds`,
+    /&\.one \{[\s\S]{0,80}background-color: #ea444d[\s\S]{0,120}&\.two \{[\s\S]{0,80}background-color: #ed702d[\s\S]{0,120}&\.three \{[\s\S]{0,80}background-color: #eead3f/,
+    `${name} top-three ranks must restore solid #ea444d / #ed702d / #eead3f backgrounds matching search hotboards`,
   );
 }
 

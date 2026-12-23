@@ -8,7 +8,7 @@ export function aiModelVersion(name) {
   const raw=String(name||'').trim();
   if(!/^(claude|gpt|gemini|deepseek|qwen|glm|grok|muse|mistral|llama|kimi|nova)[ -]/i.test(raw))return {id:aiModelIdentity(raw),label:raw};
   let base=raw.replace(/(\d)-(\d{1,2})(?=[-\s)]|$)/g,'$1.$2');
-  base=base.replace(/[\s(\-]+(?:max|xhigh|high|medium|low|effort|thinking|non[- ]?reasoning|reasoning|with fallback|no fallback|default|auto)(?:[\s)-].*)?$/i,'').trim();
+  base=base.replace(/[\s(\-]+(?:max|xhigh|high|medium|low|effort|thinking|non[- ]?reasoning|reasoning|with fallback|no fallback|default|auto)(?:[\s,)-].*)?$/i,'').trim();
   const label=base.replace(/-/g,' ').replace(/^claude\b/i,'Claude').replace(/\b(opus|sonnet|haiku|fable)\b/gi,s=>s[0].toUpperCase()+s.slice(1).toLowerCase()).replace(/^gpt[ -]/i,'GPT-').replace(/\b(astra|sol|spark)\b/gi,s=>s[0].toUpperCase()+s.slice(1).toLowerCase()).replace(/^(deepseek|qwen|glm|grok|muse|mistral|llama|kimi|nova)\b/i,s=>({deepseek:'DeepSeek',qwen:'Qwen',glm:'GLM',grok:'Grok',muse:'Muse',mistral:'Mistral',llama:'Llama',kimi:'Kimi',nova:'Nova'}[s.toLowerCase()])).replace(/^gemini\b/i,'Gemini');
   return {id:aiModelIdentity(base),label};
 }
@@ -63,4 +63,21 @@ export function modelCoverageGaps(boards=[],consensus=[],limit=10) {
     key:board.key,label:board.label,total:board.items.length,url:board.url,
     items:board.items.filter(row=>row.rank<=limit && !common.has(aiModelVersion(row.model).id)),
   }));
+}
+
+/** LiveBench 2.0 has different suites and a non-comparable scoring scale. */
+const LIVEBENCH2_SUITES=Object.freeze({coding:'Coding',reasoning:'Reasoning',analysis:'Data Analysis'});
+export function scoreLiveBench2(items,scope='livebench') {
+  if(!Array.isArray(items)||!['livebench',...Object.keys(LIVEBENCH2_SUITES)].includes(scope))
+    throw Error('livebench2-ranking-scope-invalid');
+  const suite=LIVEBENCH2_SUITES[scope];
+  return items.flatMap(item=>{
+    const score=suite?item?.suiteScores?.[suite]:item?.overall;
+    if(score===null||score===undefined)return [];
+    if(typeof item?.model!=='string'||!Number.isFinite(score)||score<0||score>100)
+      throw Error('livebench2-ranking-row-invalid');
+    return [{model:item.model,score,releaseRank:item.rank,
+      suitesScored:item.suitesScored,suiteScores:item.suiteScores}];
+  }).sort((a,b)=>b.score-a.score||a.model.localeCompare(b.model))
+    .map((row,i,all)=>({...row,rank:all.findIndex(r=>r.score===row.score)+1}));
 }

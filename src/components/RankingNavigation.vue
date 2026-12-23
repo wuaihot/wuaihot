@@ -28,7 +28,7 @@ import { useRankingNavigation } from '@/composables/useRankingNavigation';
 import { ALL_SCOPE, getNavigationVariantOptions, getRankingDestinationLabel, getRankingSearchNodes } from '@/utils/rankingNavigation';
 import { readSourceSubtype } from '@/utils/sourceSubtypes';
 import { matchNavigationEntries } from '@/utils/navigationSearch';
-import { getSourceLogo, getSourceLogoFallback } from '@/utils/sourceLogos';
+import { getSourceLogo, applySourceLogoFallbackOnce } from '@/utils/sourceLogos';
 import CatalogViewIcon from '@/components/CatalogViewIcon.vue';
 import NativeSelectShell from '@/components/ui/NativeSelectShell.vue';
 const props = defineProps({ drawer: Boolean });
@@ -60,7 +60,7 @@ const candidates = computed(() => {
 });
 const isCurrent = node => node.sourceName === sourceName.value && String(node.variant||'') === String(variant.value||'');
 const follow = (event,node) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return; event.preventDefault(); navigate(node); };
-const logoError = event => { event.target.src = getSourceLogoFallback(); };
+const logoError = event => { applySourceLogoFallbackOnce(event); };
 const ensureVisible = async () => {
  await nextTick();
  const el = viewport.value?.querySelector('[data-current="true"]');

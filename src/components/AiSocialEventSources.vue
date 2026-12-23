@@ -1,20 +1,20 @@
 <template>
   <component :is="inline ? 'section' : 'details'"
-             v-if="group?.kind==='verified-day-reset' && group.posts?.length>1"
+             v-if="(isResetGroup || group?.kind==='official-reposts') && group.posts?.length>1"
              class="ai-social-event-sources" :data-status="statusKind">
     <summary v-if="!inline">
-      <span class="ai-social-event-sources__summary">{{ tw ? '事件進展 · ' : zh ? '事件进展 · ' : 'Event progress · ' }}{{ group.sourceCount }} {{ tw ? '則原帖' : zh ? '条原帖' : 'posts' }}</span>
-      <span class="ai-social-event-sources__stage" :data-status="statusKind">{{ statusLabel }}</span>
+      <span class="ai-social-event-sources__summary">{{ isResetGroup ? (tw ? '事件進展 · ' : zh ? '事件进展 · ' : 'Event progress · ') : '' }}{{ group.sourceCount }} {{ tw ? '則原帖' : zh ? '条原帖' : 'posts' }}</span>
+      <template v-if="isResetGroup"><AiResetStatusBadge :status="statusKind" :locale="locale" vendor="openai" /></template>
     </summary>
     <header v-else class="ai-social-event-sources__inline-heading">
-      <span class="ai-social-event-sources__summary">{{ tw ? '事件進展 · ' : zh ? '事件进展 · ' : 'Event progress · ' }}{{ group.sourceCount }} {{ tw ? '則原帖' : zh ? '条原帖' : 'posts' }}</span>
-      <span class="ai-social-event-sources__stage" :data-status="statusKind">{{ statusLabel }}</span>
+      <span class="ai-social-event-sources__summary">{{ isResetGroup ? (tw ? '事件進展 · ' : zh ? '事件进展 · ' : 'Event progress · ') : '' }}{{ group.sourceCount }} {{ tw ? '則原帖' : zh ? '条原帖' : 'posts' }}</span>
+      <template v-if="isResetGroup"><AiResetStatusBadge :status="statusKind" :locale="locale" vendor="openai" /></template>
     </header>
     <div class="ai-social-event-sources__content">
       <ol>
         <li v-for="post in group.posts" :key="post.postId">
           <div class="ai-social-event-sources__row">
-            <span class="ai-social-event-sources__kind" :data-stage="post.stage">{{ stageLabel(post.stage) }}</span>
+            <span v-if="isResetGroup" class="ai-social-event-sources__kind" :data-stage="post.stage">{{ stageLabel(post.stage) }}</span>
             <a :href="post.url" target="_blank" rel="nofollow noopener noreferrer" :title="post.title">{{ post.title }} ↗</a>
             <time :datetime="post.publishedAt">{{ formatTime(post.publishedAt) }}</time>
             <span v-if="validViews(post.views)" class="ai-social-event-sources__views">
@@ -38,20 +38,17 @@
 <script setup>
 import {computed,ref} from 'vue';
 import {formatCompactMetric} from '@/utils/compactMetric.js';
+import AiResetStatusBadge from './AiResetStatusBadge.vue';
 const props=defineProps({group:{type:Object,default:null},locale:{type:String,default:'zh-CN'},showOriginal:{type:Boolean,default:false},inline:{type:Boolean,default:false}});
 const revealedOriginal=ref(false);
 const originalVisible=computed(()=>props.showOriginal||revealedOriginal.value);
 const zh=computed(()=>props.locale.startsWith('zh'));
 const tw=computed(()=>props.locale.toLowerCase()==='zh-tw');
+const isResetGroup=computed(()=>props.group?.kind==='verified-day-reset');
 const statusKind=computed(()=>props.group?.status==='completed'
-  ?props.group?.completionKind==='declared-done'?'declared':'success'
-  :props.group?.status==='expected'?'expected':'announced');
-const statusLabel=computed(()=>({
-  success:tw.value?'已確認推送':zh.value?'已确认推送':'Confirmed propagated',
-  declared:tw.value?'作者宣告完成':zh.value?'作者宣告完成':'Author declared done',
-  expected:tw.value?'預計落地 · 待確認':zh.value?'预计落地 · 待确认':'Expected · not confirmed',
-  announced:tw.value?'已宣布':zh.value?'已宣布':'Announced',
-})[statusKind.value]);
+  ?props.group?.completionKind==='declared-done'?'confirmed':'success'
+  :props.group?.status==='expected'?'expected':'declared');
+
 const stageLabel=stage=>({
   announced:zh.value?'初始公告':'Announcement',
   expected:tw.value?'時間補充':zh.value?'时间补充':'Timing update',
@@ -74,18 +71,13 @@ const formatTime=value=>{
 .ai-social-event-sources>summary{cursor:pointer;user-select:none}
 .ai-social-event-sources>summary:hover{color:var(--n-text-color,inherit)}
 .ai-social-event-sources__summary{font-weight:600}
-.ai-social-event-sources__stage{display:inline-flex;align-items:center;font-size:11px;font-weight:700;padding:1px 6px;border-radius:5px;border:1px solid currentColor}
-.ai-social-event-sources__stage[data-status=success]{color:#17844d;background:color-mix(in srgb,#17844d 9%,transparent)}
-.ai-social-event-sources__stage[data-status=declared]{color:#3374b8;background:color-mix(in srgb,#3374b8 9%,transparent)}
-.ai-social-event-sources__stage[data-status=expected]{color:#a56b18;background:color-mix(in srgb,#a56b18 9%,transparent)}
-.ai-social-event-sources__stage[data-status=announced]{color:var(--n-text-color-3,#64748b)}
 .ai-social-event-sources__content{border-top:1px solid color-mix(in srgb,currentColor 14%,transparent);margin-top:4px;padding-top:4px}
 .ai-social-event-sources ol{padding:2px 0 0 18px;margin:0;display:grid;gap:5px;list-style:decimal}
 .ai-social-event-sources li{min-width:0;padding-left:2px}
 .ai-social-event-sources__row{display:flex;align-items:baseline;gap:4px 9px;flex-wrap:wrap;min-width:0}
 .ai-social-event-sources__kind{flex:none;font-weight:650;white-space:nowrap;color:var(--n-text-color,inherit)}
 .ai-social-event-sources__kind[data-stage=completed]{color:var(--ai-action,var(--n-primary-color,#3374b8))}
-.ai-social-event-sources[data-status=success] .ai-social-event-sources__kind[data-stage=completed]{color:#17844d}
+.ai-social-event-sources[data-status=success] .ai-social-event-sources__kind[data-stage=completed],.ai-social-event-sources[data-status=confirmed] .ai-social-event-sources__kind[data-stage=completed]{color:#17844d}
 .ai-social-event-sources__row a{flex:1 1 190px;min-width:0;overflow-wrap:anywhere;color:var(--n-text-color,inherit);text-decoration:none}
 .ai-social-event-sources__row a:hover{text-decoration:underline;text-underline-offset:2px;color:var(--n-primary-color,#438bec)}
 .ai-social-event-sources time,.ai-social-event-sources__views{white-space:nowrap;color:var(--n-text-color-3,var(--text-secondary,#888));font-size:11px;font-variant-numeric:tabular-nums}
@@ -93,8 +85,5 @@ const formatTime=value=>{
 .ai-social-event-sources__footer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:6px;font-size:11px}
 .ai-social-event-sources__toggle{padding:1px 4px;border:0;border-radius:4px;background:transparent;color:var(--ai-action,var(--n-primary-color,#438bec));cursor:pointer;font:inherit}
 .ai-social-event-sources__toggle:hover{text-decoration:underline}
-:global(html[data-dailyhot-theme=dark]) .ai-social-event-sources__stage[data-status=success]{color:#71d4a1;background:color-mix(in srgb,#71d4a1 11%,transparent)}
-:global(html[data-dailyhot-theme=dark]) .ai-social-event-sources__stage[data-status=declared]{color:#92bbf1;background:color-mix(in srgb,#92bbf1 11%,transparent)}
-:global(html[data-dailyhot-theme=dark]) .ai-social-event-sources__stage[data-status=expected]{color:#ebc27a;background:color-mix(in srgb,#ebc27a 11%,transparent)}
 @media(max-width:480px){.ai-social-event-sources ol{padding-left:16px}.ai-social-event-sources__row a{flex-basis:100%;order:2}.ai-social-event-sources__row time{order:3}.ai-social-event-sources__row .ai-social-event-sources__views{order:4}}
 </style>

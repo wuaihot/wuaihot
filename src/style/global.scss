@@ -46,12 +46,73 @@ body,
   --ranking-stream-mobile-row-padding-inline-end: 9px;
   --ranking-stream-mobile-media-width: 76px;
   --ranking-stream-mobile-media-height: 64px;
+  --ai-vendor-openai: #10a37f;
+  --ai-vendor-openai-ink: #0d8a6b;
+  --ai-vendor-antigravity: #4285f4;
+  --ai-vendor-antigravity-ink: #1a73e8;
+  --ai-vendor-antigravity-gradient: linear-gradient(90deg, #4285f4 0%, #ea4335 34%, #fbbc05 68%, #34a853 100%);
+  --ai-vendor-antigravity-text-gradient: linear-gradient(90deg, #4285f4 0%, #ea4335 34%, #eb9800 66%, #1e8e3e 100%);
+  --ai-vendor-claude: #d97757;
+  --ai-vendor-claude-ink: #c25634;
+  --ai-vendor-grok: #18181b;
+  --ai-vendor-grok-ink: #18181b;
+  --ai-vendor-grok-gradient: linear-gradient(135deg, #09090b 0%, #27272a 55%, #52525b 100%);
+  --ai-vendor-grok-text-gradient: linear-gradient(135deg, #09090b 0%, #27272a 55%, #52525b 100%);
+  --ai-vendor-grok-stop-a: #09090b;
+  --ai-vendor-grok-stop-b: #52525b;
 }
 
 html[data-dailyhot-theme="dark"],
 html[data-dailyhot-theme="dark"] body,
 html[data-dailyhot-theme="dark"] #app {
   background: #101014;
+}
+
+html[data-dailyhot-theme="dark"] {
+  --ai-vendor-openai-ink: #34d399;
+  --ai-vendor-antigravity-ink: #7cacf8;
+  --ai-vendor-antigravity-text-gradient: linear-gradient(90deg, #8ab4f8 0%, #f28b82 34%, #fdd663 66%, #81c995 100%);
+  --ai-vendor-claude-ink: #f29b7f;
+  --ai-vendor-grok: #f4f4f5;
+  --ai-vendor-grok-ink: #f4f4f5;
+  --ai-vendor-grok-gradient: linear-gradient(135deg, #ffffff 0%, #e4e4e7 55%, #a1a1aa 100%);
+  --ai-vendor-grok-text-gradient: linear-gradient(135deg, #ffffff 0%, #e4e4e7 55%, #a1a1aa 100%);
+  --ai-vendor-grok-stop-a: #ffffff;
+  --ai-vendor-grok-stop-b: #a1a1aa;
+}
+
+.is-quota-reset {
+  font-weight: 600;
+  color: var(--ai-vendor-openai-ink);
+  --n-text-color: var(--ai-vendor-openai-ink);
+
+  &.is-vendor-antigravity {
+    background-image: var(--ai-vendor-antigravity-text-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    --n-text-color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+
+  &.is-vendor-openai {
+    color: var(--ai-vendor-openai-ink);
+    --n-text-color: var(--ai-vendor-openai-ink);
+  }
+
+  &.is-vendor-claude {
+    color: var(--ai-vendor-claude-ink);
+    --n-text-color: var(--ai-vendor-claude-ink);
+  }
+
+  &.is-vendor-grok {
+    background-image: var(--ai-vendor-grok-text-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    --n-text-color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
 }
 
 // 动画

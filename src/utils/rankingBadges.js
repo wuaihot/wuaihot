@@ -73,13 +73,20 @@ const officialBadgeProvider = (value = "") => {
     const parsed = new URL(String(value || ""));
     const host = parsed.hostname.toLowerCase();
     const path = parsed.pathname;
-    if (path.includes("/hotspot_detail_page/")
-      || path.includes("/ies/douyin/hot_spot/")
-      || host === "lf-douyin-pc-web.douyinstatic.com") return "douyin";
+    // An image path never proves provider ownership. Never attach a local
+    // official-brand fallback to a URL controlled by a different host.
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port) return "";
+    const douyinHost = host === "lf-douyin-pc-web.douyinstatic.com"
+      || host === "douyinstatic.com" || host.endsWith(".douyinstatic.com");
+    const douyinDocumentHost = host === "bytednsdoc.com" || host.endsWith(".bytednsdoc.com");
+    if (douyinHost || (douyinDocumentHost && (path.includes("/hotspot_detail_page/")
+      || path.includes("/ies/douyin/hot_spot/")))) return "douyin";
     if (host === "search-operate.cdn.bcebos.com") return "baidu";
-    if (host === "kwimgs.com" || host.endsWith(".kwimgs.com")) return "kuaishou";
-    if (host === "toutiaoimg.com" || host.endsWith(".toutiaoimg.com")
-      || path.includes("/toutiao_web_pc/hotboard/")) return "toutiao";
+    // Kuaishou rank tags are currently served from p66.a.yximgs.com;
+    // keep the older kwimgs.com CDN under the same evidence-scoped fallback.
+    if (host === "kwimgs.com" || host.endsWith(".kwimgs.com")
+      || host === "yximgs.com" || host.endsWith(".yximgs.com")) return "kuaishou";
+    if (host === "toutiaoimg.com" || host.endsWith(".toutiaoimg.com")) return "toutiao";
     if (host === "zhimg.com" || host.endsWith(".zhimg.com")) return "zhihu";
   } catch {
     return "";

@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from "vue-router";
 import routes from "@/router/routes";
-import { applySeoMeta } from "@/utils/seo";
+import { createDeferredSeoScheduler } from "@/utils/deferredSeo.mjs";
 import { mainStore } from "@/store";
 import {
   buildCategoryPath,
@@ -24,6 +24,14 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
 });
+
+// The route-specific SEO catalogue is not needed to mount the application.
+// HTML route shells already carry stable initial SEO; defer only the SPA update.
+const updateSeoAfterMount = createDeferredSeoScheduler(
+  () => import("@/utils/seo"),
+  () => router.currentRoute.value.fullPath,
+  () => console.warn("Route SEO chunk is temporarily unavailable"),
+);
 
 // 路由守卫
 router.beforeEach((to) => {
@@ -127,14 +135,14 @@ router.beforeEach((to) => {
   }
 });
 
-router.afterEach((to) => {
+router.afterEach((to, from, failure) => {
   const locale = getLocaleFromRoute(to);
   setDocumentLanguage(locale);
   savePreferredLocale(locale);
   if (typeof window !== "undefined" && window.$loadingBar) {
     window.$loadingBar.finish();
   }
-  applySeoMeta(to);
+  if (!failure) void updateSeoAfterMount(to);
   trackEvent({
     event: "page_view",
     source: to.query.type || to.name,

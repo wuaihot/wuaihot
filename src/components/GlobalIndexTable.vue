@@ -12,14 +12,15 @@
         <div role="columnheader" class="time">{{ t("globalIndexTable.time") }}</div>
       </div>
       <a
-        v-for="item in items"
-        :key="item.id || item.url"
+        v-for="(item, index) in items"
+        :key="item.id || item.url || index"
         class="table-row table-body-row"
         role="row"
-        :href="item.url || item.mobileUrl"
+        :href="item.url || item.mobileUrl || undefined"
         :target="linkTarget"
         rel="noopener noreferrer"
         :title="itemTitle(item)"
+        @click="$emit('item-click', item, index, $event)"
       >
         <div class="name-cell" role="cell">
           <strong>{{ item.title }}</strong>
@@ -49,6 +50,8 @@ const props = defineProps({
   items: { type: Array, default: () => [] },
   linkTarget: { type: String, default: "_blank" },
 });
+
+defineEmits(["item-click"]);
 
 const { locale, t } = useI18n({ useScope: "global" });
 

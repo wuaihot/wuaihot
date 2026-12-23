@@ -1,4 +1,7 @@
 overrides:
+  # Temporary Workbox 6/Terser build-only security fix, scoped to the legacy
+  # plugin. Remove on validated Vite 8 / PWA 2 migration.
+  'rollup-plugin-terser>serialize-javascript': 7.0.7
   fast-uri: 3.1.8
   source-map-js: 1.2.2
   immutable: 4.3.9
@@ -17,7 +20,7 @@ overrides:
   lodash-es: 4.18.1
   'path-to-regexp@^0.1.0': 0.1.13
   qs: 6.16.0
-  follow-redirects: 1.16.0
+  follow-redirects: 1.16.1
   '@babel/plugin-transform-modules-systemjs': 7.29.4
 
 allowBuilds:

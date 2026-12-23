@@ -150,7 +150,7 @@ export const AI_BOARD_COPY = {
       "dedicated": "专门发布渠道",
       "substance": "具体变化、分析或实践"
     },
-    "quotaMark": "额度动态",
+    "quotaMark": "重置",
     "undo": "撤销",
     "sourceHidden": "已隐藏 {source}",
     "dismiss": "关闭提示",
@@ -310,7 +310,7 @@ export const AI_BOARD_COPY = {
       "dedicated": "Specialist publication",
       "substance": "Concrete change, analysis or practice"
     },
-    "quotaMark": "Usage update",
+    "quotaMark": "Reset",
     "undo": "Undo",
     "sourceHidden": "Hidden {source}",
     "dismiss": "Dismiss",
@@ -470,7 +470,7 @@ export const AI_BOARD_COPY = {
       "dedicated": "專門發布管道",
       "substance": "具體變化、分析或實踐"
     },
-    "quotaMark": "額度動態",
+    "quotaMark": "重置",
     "undo": "復原",
     "sourceHidden": "已隱藏 {source}",
     "dismiss": "關閉提示",
@@ -630,7 +630,7 @@ export const AI_BOARD_COPY = {
       "dedicated": "専門の公開チャンネル",
       "substance": "具体的な変更・分析・実践"
     },
-    "quotaMark": "使用量の更新",
+    "quotaMark": "更新",
     "undo": "元に戻す",
     "sourceHidden": "{source}を非表示",
     "dismiss": "通知を閉じる",
@@ -790,7 +790,7 @@ export const AI_BOARD_COPY = {
       "dedicated": "전문 게시 채널",
       "substance": "구체적인 변화·분석·실무"
     },
-    "quotaMark": "사용량 업데이트",
+    "quotaMark": "초기화",
     "undo": "실행 취소",
     "sourceHidden": "{source} 숨김",
     "dismiss": "알림 닫기",

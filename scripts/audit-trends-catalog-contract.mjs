@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
+import {fileURLToPath} from "node:url";
 import assert from "node:assert/strict";
+import { isTrendsExplicitReadDenial, isTrendsTransportOutage, mayUseVerifiedLegacyOnDisplayOutage } from "../src/api/trendsOutageRecovery.mjs";
 import {
   catalogMatchesSurfaceStatus,
   mergedCatalogSurfaceMatchesStatus,
@@ -823,7 +825,7 @@ const walkVueFiles = (directory) => {
     else if (entry.isFile() && entry.name.endsWith(".vue")) vueFiles.push(fullPath);
   }
 };
-walkVueFiles(new URL("../src", import.meta.url).pathname);
+walkVueFiles(fileURLToPath(new URL("../src", import.meta.url)));
 const dynamicSubtypeGetterPattern = /getSourceSubtypeGroups\(|getSourceSubtypeOptions\(|getDefaultSourceSubtype\(|resolveTrendsCatalogVariant\(/;
 const subtypeConsumers = vueFiles.filter((file) =>
   dynamicSubtypeGetterPattern.test(fs.readFileSync(file, "utf8")),
@@ -843,7 +845,7 @@ for (const file of subtypeConsumers) {
   );
 }
 const revisionComposable = fs.readFileSync(
-  new URL("../src/composables/useTrendsCatalogRevision.js", import.meta.url).pathname,
+  new URL("../src/composables/useTrendsCatalogRevision.js", import.meta.url),
   "utf8",
 );
 assert.match(revisionComposable, /subscribeTrendsSourceCatalog/, "catalog revision composable must subscribe to remote catalog changes");
@@ -858,7 +860,7 @@ assert.match(
   "catalog revision composable must reconcile changes that land between setup and mounted subscription",
 );
 const subtypeSource = fs.readFileSync(
-  new URL("../src/utils/sourceSubtypes.js", import.meta.url).pathname,
+  new URL("../src/utils/sourceSubtypes.js", import.meta.url),
   "utf8",
 );
 assert.match(
@@ -871,8 +873,8 @@ assert.match(
   /export const getTrendsSourceCatalogRevision/,
   "remote catalog revision snapshot must be readable by consumers",
 );
-const storeSource = fs.readFileSync(new URL("../src/store/index.js", import.meta.url).pathname, "utf8");
-const sourceLogosSource = fs.readFileSync(new URL("../src/utils/sourceLogos.js", import.meta.url).pathname, "utf8");
+const storeSource = fs.readFileSync(new URL("../src/store/index.js", import.meta.url), "utf8");
+const sourceLogosSource = fs.readFileSync(new URL("../src/utils/sourceLogos.js", import.meta.url), "utf8");
 for (const sourceKey of recentTrendsFrontendSources) {
   assert.ok(
     storeSource.includes(`"${sourceKey}"`),
@@ -885,9 +887,9 @@ for (const sourceKey of recentTrendsFrontendSources) {
 }
 assert.match(storeSource, /syncTrendsCatalogSources\(\)/, "main store must merge newly admitted catalog sources");
 assert.match(storeSource, /priorityTier === ["']A["'] \|\| source\.priorityTier === ["']B["']/, "catalog auto-discovery must stay limited to Tier A/B sources");
-const apiSource = fs.readFileSync(new URL("../src/api/index.js", import.meta.url).pathname, "utf8");
-const topicsSource = fs.readFileSync(new URL("../src/config/topics.js", import.meta.url).pathname, "utf8");
-const taxonomySource = fs.readFileSync(new URL("../src/config/taxonomy-v3.js", import.meta.url).pathname, "utf8");
+const apiSource = fs.readFileSync(new URL("../src/api/index.js", import.meta.url), "utf8");
+const topicsSource = fs.readFileSync(new URL("../src/config/topics.js", import.meta.url), "utf8");
+const taxonomySource = fs.readFileSync(new URL("../src/config/taxonomy-v3.js", import.meta.url), "utf8");
 const directPublicApiBlock = apiSource.match(
   /const DIRECT_PUBLIC_API_SOURCES = new Set\(\[([\s\S]*?)\]\);/,
 )?.[1] || "";
@@ -923,7 +925,7 @@ assert.match(
 );
 assert.match(
   apiSource,
-  /const useLocalRankingAdapter = LOCAL_RANKING_ADAPTER_SOURCES\.has\(type\)[\s\S]{0,420}catalogReadSurface \|\| \(!hasIndependentRankingAdapter\(type\) && TRENDS_READ_SOURCES\.has\(type\) \? "public" : null\)/,
+  /const useLocalRankingAdapter = LOCAL_RANKING_ADAPTER_SOURCES\.has\(type\)[\s\S]{0,1400}catalogReadSurface \|\| \(!hasIndependentRankingAdapter\(type\) && TRENDS_READ_SOURCES\.has\(type\) \? "public" : null\)/,
   "catalog-declared read surfaces must outrank the legacy Public Feed allowlist, while local adapters bypass both",
 );
 assert.match(apiSource, /getTrendsCatalogReadSurface\(type\)/, "catalog-managed sources must resolve an explicit readable surface");
@@ -934,16 +936,190 @@ assert.match(
 );
 assert.match(
   apiSource,
-  /readSurface === "display"[\s\S]{0,120}canUseDisplayLegacyFallback\(type, params\)[\s\S]{0,220}!allowDisplayLegacyFallback[\s\S]{0,120}readSurface === "display"/,
-  "Display-only reads must stay fail-closed except the explicit source/variant migration allowlist",
+  /readSurface === "display"[\s\S]{0,120}canUseDisplayLegacyFallback\(type, params\)[\s\S]{0,100}mayUseVerifiedLegacyOnDisplayOutage\(\{[\s\S]{0,600}!allowDisplayLegacyFallback[\s\S]{0,120}readSurface === "display"/,
+  "Display-only reads must remain fail-closed except named migration variants and verified transport-outage recovery",
 );
+assert.match(apiSource, /if \(isTrendsExplicitReadDenial\(error\)\) throw error;/,
+  "the active getHotListsWithFallback catch must honor Public and Display 4xx and schema denials");
+for (const surface of ["public", "display"]) {
+  for (const deniedCode of [400, 401, 403, 404, 409, 422, 429]) {
+    const denial = new Error(`trends_${surface}_http_${deniedCode}`);
+    denial.status = deniedCode;
+    assert.equal(isTrendsExplicitReadDenial(denial), true,
+      surface + " " + deniedCode + " must NEVER reach the legacy fallback");
+  }
+  assert.equal(isTrendsExplicitReadDenial(
+    new Error(`trends_${surface}_invalid_payload`)), true,
+    "invalid provider JSON must never be treated as a successful legacy read");
+}
+assert.equal(isTrendsExplicitReadDenial(new Error("trends_variant_not_enabled")), true);
+assert.equal(isTrendsExplicitReadDenial(Object.assign(
+  new Error("Opaque denial"), {status:403})), true);
+for (const name of ["trends_public_http_502", "trends_display_http_502",
+  "trends_public_api_unavailable"]) {
+  assert.equal(isTrendsExplicitReadDenial(new Error(name)), false,
+    name + " must retain bounded existing outage recovery");
+}
+const outage502 = new Error("trends_display_http_502");
+for (const [source, variant] of [
+  ["douyin", "hot"], ["weibo", "hot"], ["baidu", "realtime"],
+  ["zhihu", "hot"], ["toutiao", "hot"], ["qq-news", "hot"],
+]) {
+  assert.equal(mayUseVerifiedLegacyOnDisplayOutage({
+    source, params: { type: variant }, error: outage502,
+    catalogVariant: variant, catalogVariantApproved: true,
+  }), true, source + " should recover the verified default hotspot variant only");
+}
+for (const denied of [
+  new Error("trends_display_http_401"),
+  new Error("trends_display_http_403"),
+  new Error("trends_display_http_404"),
+  new Error("trends_display_invalid_payload"),
+]) {
+  assert.equal(isTrendsTransportOutage(denied), false, "admission/contract errors must not fall back");
+  assert.equal(mayUseVerifiedLegacyOnDisplayOutage({
+    source: "douyin", params: { type: "hot" }, error: denied,
+    catalogVariant: "hot", catalogVariantApproved: true,
+  }), false);
+}
+for (const [source, type, catalogVariant, approved] of [
+  ["douyin", "challenge", "challenge", true],
+  ["baidu", "movie", "movie", true],
+  ["qq-news", "sports", "sports", true],
+  ["douyin", "hot", null, false],
+  ["douyin", "hot", "hot", false],
+  ["unreviewed", "hot", "hot", true],
+]) {
+  assert.equal(mayUseVerifiedLegacyOnDisplayOutage({
+    source, params: { type }, error: outage502,
+    catalogVariant, catalogVariantApproved: approved,
+  }), false, "unknown/denied/subtype mismatch must remain unavailable");
+}
+assert.equal(mayUseVerifiedLegacyOnDisplayOutage({
+  source: "douyin", params: { type: "hot" },
+  error: Object.assign(new Error("timed out"), { name: "AbortError" }),
+  catalogVariant: "hot", catalogVariantApproved: true,
+}), true, "bounded transport timeout may recover a previously admitted default hotspot");
+
 assert.doesNotMatch(
   apiSource,
   /TRENDS_DISPLAY_LEGACY_FALLBACK_VARIANTS[\s\S]{0,220}"market-share"/,
   "OpenRouter legacy fallback must not silently bless unimplemented catalog variants",
 );
 assert.match(apiSource, /TRENDS_DISPLAY_API/, "frontend ranking transport must support the bounded Public Display API");
-const catalogLoaderSource = fs.readFileSync(new URL("../src/api/trendsCatalog.js", import.meta.url).pathname, "utf8");
+const catalogLoaderSource = fs.readFileSync(new URL("../src/api/trendsCatalog.js", import.meta.url), "utf8");
+// Verify actual first-party same-surface Catalog transport recovery. The
+// browser fallback may use ONLY the owner's CORS-admitted API host after
+// proxy 5xx/transport failure, not a 403/404 or an invalid provider body.
+const trustedCatalogPredicate = catalogLoaderSource.match(
+  /const mayReadDirectCatalog = \(url\) => \{[\s\S]*?\n\};/)?.[0];
+const catalogTransportPredicate = catalogLoaderSource.match(
+  /const isCatalogTransportFailure = \(error\) =>[\s\S]*?;\n/)?.[0];
+const actualCatalogFetcher = catalogLoaderSource.match(
+  /const fetchJsonCatalog = async \(url, \{ force = false \} = \{\}\) => \{[\s\S]*?\n\};/)?.[0];
+assert.ok(trustedCatalogPredicate && catalogTransportPredicate && actualCatalogFetcher);
+const remoteCatalogFixture = {sources:[{key:"douyin",defaultVariant:"hot"}]};
+let proxyResponse = 502;
+let directPayloadValid = true;
+let catalogFetchHistory = [];
+const catalogReadFixture = new Function(
+  "fetch", "catalogReadUrl", "DIRECTORY_API", "PUBLIC_API", "DISPLAY_API",
+  [trustedCatalogPredicate,catalogTransportPredicate,actualCatalogFetcher,
+    "return fetchJsonCatalog;"].join("\n").replaceAll("import.meta.env.PROD","true"))(
+  async (target, options) => {
+    const href = String(target);
+    catalogFetchHistory.push({url:href,credentials:options.credentials,redirect:options.redirect});
+    if (href.startsWith("/api/")) {
+      if (proxyResponse === 200) return new Response('{"unexpected":true}',{status:200});
+      return new Response('{"error":"transport/denial"}',{status:proxyResponse});
+    }
+    return new Response(JSON.stringify(directPayloadValid ? remoteCatalogFixture : {invalid:true}),{status:200});
+  },
+  () => "/api/trends-catalog?surface=display",
+  "https://api.wpbetter.cn/trends",
+  "https://api.wpbetter.cn/trends/public/v1",
+  "https://api.wpbetter.cn/trends/display/v1",
+);
+for (const path of [
+  "https://api.wpbetter.cn/trends/public/v1/catalog",
+  "https://api.wpbetter.cn/trends/display/v1/catalog",
+]) {
+  proxyResponse = 502;catalogFetchHistory=[];
+  assert.deepEqual(await catalogReadFixture(path),remoteCatalogFixture);
+  assert.equal(catalogFetchHistory.length,2);
+  assert.equal(catalogFetchHistory[1].url,path);
+  assert.equal(catalogFetchHistory[1].credentials,"omit");
+  assert.equal(catalogFetchHistory[1].redirect,"error");
+}
+for (const deniedStatus of [401,403,404]) {
+  proxyResponse=deniedStatus;catalogFetchHistory=[];
+  await assert.rejects(catalogReadFixture("https://api.wpbetter.cn/trends/display/v1/catalog"),
+    new RegExp("trends_catalog_http_"+deniedStatus));
+  assert.equal(catalogFetchHistory.length,1,
+    "direct catalog must never override primary admission denial");
+}
+proxyResponse=200;catalogFetchHistory=[];
+await assert.rejects(catalogReadFixture("https://api.wpbetter.cn/trends/display/v1/catalog"),
+  /trends_catalog_invalid_payload/);
+assert.equal(catalogFetchHistory.length,1);
+proxyResponse=502;catalogFetchHistory=[];
+await assert.rejects(catalogReadFixture("https://untrusted.invalid/trends/display/v1/catalog"),
+  /trends_catalog_http_502/);
+assert.equal(catalogFetchHistory.length,1,
+  "untrusted provider must not receive a fallback direct fetch");
+console.log("DIRECT_CATALOG_OUTAGE_RECOVERY_OK: two official surfaces, 4xx and schema fail closed, no third-party/credentials");
+// Browser localStorage can retain a poisoned Directory-only Catalog from
+// earlier visits, even after the new HTTP outage guard is deployed.
+const cachedCatalogClosure = catalogLoaderSource.match(/const cachedCatalog = \(\) => \{[\s\S]*?\n\};/)?.[0];
+assert.ok(cachedCatalogClosure);
+const readCachedFixture = (catalog) =>
+  new Function("localStorage", "CACHE_KEY", "OUTAGE_RECOVERABLE_LEGACY_SOURCES",
+    cachedCatalogClosure + "\nreturn cachedCatalog;")(
+    {getItem: () => JSON.stringify({storedAt: Date.now(),catalog})},
+    "dailyhot:trends-source-catalog:v4",
+    new Set(["douyin","weibo","baidu","zhihu","toutiao","qq-news"]),
+  )();
+assert.equal(readCachedFixture({sources:[{key:"douyin",publicAvailable:false,displayAvailable:false}]}), null,
+  "poisoned persisted homepage Catalog must not clear the homepage again");
+assert.equal(readCachedFixture({sources:[{key:"xiaohongshu",publicAvailable:false,displayAvailable:false}]}).catalog.sources[0].key,
+  "xiaohongshu", "non-legacy denied cached Catalog must preserve its fail-closed admission history");
+assert.equal(readCachedFixture({sources:[{key:"weibo",publicAvailable:true,displayAvailable:false}]}).catalog.sources[0].key,
+  "weibo", "legitimately readable cached Catalog must remain reusable");
+// Reproduce the actual outage: Directory HTTP200 but BOTH read surfaces
+// HTTP502. Such metadata must not wipe legacy homepage source cards.
+const fetchCatalogClosure = catalogLoaderSource.match(/const fetchCatalog = async \(\) => \{[\s\S]*?\n\};/)?.[0];
+assert.ok(fetchCatalogClosure, "loader recovery path must be executable as a regression fixture");
+let readableSurfaceUp = false;
+let appliedCatalogCount = 0;
+let mergedCatalogCount = 0;
+const directoryFixture = {sources: [{key:"douyin",defaultVariant:"hot"}]};
+const simulateFetchCatalog = new Function(
+  "fetchJsonCatalog","DIRECTORY_API","PUBLIC_API","DISPLAY_API",
+  "fetchSurfaceStatus","cachedCatalog","mergeDirectoryAndReadCatalogs",
+  "applyTrendsSourceCatalog","persistCatalog","catalogMatchesSurfaceStatus",
+  "mergedCatalogSurfaceMatchesStatus",
+  fetchCatalogClosure + "\nreturn fetchCatalog;",
+)(
+  async (url) => url.endsWith("/catalog.json") ? directoryFixture
+    : url.endsWith("/catalog") && readableSurfaceUp ? directoryFixture : null,
+  "https://down.example/trends",
+  "https://down.example/trends/public/v1",
+  "https://down.example/trends/display/v1",
+  async () => null, () => null,
+  ({directoryCatalog}) => { mergedCatalogCount += 1; return directoryCatalog; },
+  () => { appliedCatalogCount += 1; }, () => {},
+  () => true, () => true,
+);
+await assert.rejects(simulateFetchCatalog, /trends_read_catalog_surfaces_unavailable/,
+  "a directory-only result must not remove every legacy homepage card");
+assert.equal(mergedCatalogCount, 0);
+assert.equal(appliedCatalogCount, 0,
+  "a failed read surface must preserve the last coherent Catalog/static sources");
+readableSurfaceUp = true;
+assert.equal(await simulateFetchCatalog(), directoryFixture);
+assert.equal(mergedCatalogCount, 1);
+assert.equal(appliedCatalogCount, 1,
+  "a genuinely readable surface should continue applying its admitted Catalog");
 assert.match(
   catalogLoaderSource,
   /dailyhot:trends-source-catalog:v4/,
@@ -956,8 +1132,8 @@ assert.match(
 );
 assert.match(
   catalogLoaderSource,
-  /fetch\(catalogReadUrl\(url, force\),/,
-  "all remote catalog surfaces must use the cache-busted revalidation URL",
+  /return await attempt\(catalogReadUrl\(url, force\)\);/,
+  "every remote catalog must first use the cache-busted same-origin proxy; direct is a bounded outage-only recovery",
 );
 assert.match(
   catalogLoaderSource,
@@ -975,11 +1151,14 @@ assert.match(
   "a cached Display surface may be reused only when its counts match the live service status",
 );
 assert.match(catalogLoaderSource, /DIRECTORY_API/, "frontend catalog loader must consume the full Trends directory");
-const listViewSource = fs.readFileSync(new URL("../src/views/List.vue", import.meta.url).pathname, "utf8");
-assert.match(listViewSource, /const ensureRouteSourceExists = \(\) =>/, "rank pages must guard removed catalog-managed source routes");
+const listViewSource = fs.readFileSync(new URL("../src/views/List.vue", import.meta.url), "utf8");
+assert.match(listViewSource, /const ensureRouteSourceExists = async \(\) =>/, "rank pages must await catalog authority before replacing removed source routes");
+assert.match(listViewSource, /await preloadTrendsSourceCatalog\(\{ waitForRevalidation: true \}\)/,
+  "XHS direct entry must not redirect before authoritative Display catalog admission");
 assert.match(listViewSource, /changeType\(fallbackSource\.name, true\)/, "removed source routes must replace history with a readable fallback");
 assert.match(listViewSource, /const navigate = replace \? router\.replace : router\.push/, "source navigation must support replace semantics for stale routes");
-assert.match(listViewSource, /if \(!ensureRouteSourceExists\(\)\) return;\s*getHotListsData\(listType\.value\)/, "initial rank mount must validate the route source before loading data");
+assert.match(listViewSource, /if \(!\(await ensureRouteSourceExists\(\)\)\) return;\s*if \(isReadingRoute\(\)\) getHotListsData\(listType\.value\)/,
+  "initial rank mount must await verified route admission and remain active before loading data");
 assert.match(catalogLoaderSource, /DISPLAY_API/, "frontend catalog loader must consume the Public Display catalog");
 assert.match(
   catalogLoaderSource,
@@ -987,7 +1166,7 @@ assert.match(
   "frontend catalog loader must delegate surface-aware source merging to the shared helper",
 );
 const surfaceMergeSource = fs.readFileSync(
-  new URL("../src/utils/trendsCatalogSurfaceMerge.mjs", import.meta.url).pathname,
+  new URL("../src/utils/trendsCatalogSurfaceMerge.mjs", import.meta.url),
   "utf8",
 );
 assert.match(

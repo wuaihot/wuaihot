@@ -14,11 +14,11 @@
         :key="item.id || item.url || index"
         class="table-row table-body-row"
         role="row"
-        :href="item.url || item.mobileUrl"
+        :href="item.url || item.mobileUrl || undefined"
         :target="linkTarget"
         rel="noopener noreferrer nofollow"
         :title="itemTitle(item)"
-        @click="$emit('item-click', item, index)"
+        @click="$emit('item-click', item, index, $event)"
       >
         <div class="name-cell" role="cell">
           <strong>{{ item.displayTitle || item.title }}</strong>

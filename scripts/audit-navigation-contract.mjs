@@ -1,12 +1,51 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createServer } from 'vite';
+import { createDeferredSeoScheduler } from '../src/utils/deferredSeo.mjs';
 
 // The hidden legacy category must not be rewritten by two presentation effects.
 const header = fs.readFileSync('src/components/Header.vue', 'utf8');
 const toolbar = fs.readFileSync('src/components/ContextToolbar.vue', 'utf8');
 assert.doesNotMatch(header, /watchEffect\(\(\) => \{[\s\S]{0,600}store\.setActiveCategory/, 'header must not rewrite route category, which loops with the context toolbar on general');
 assert.doesNotMatch(toolbar, /watchEffect\(\(\) => \{[\s\S]{0,600}store\.setActiveCategory/, 'toolbar must derive category without rewriting it');
+
+// SEO delivery is intentionally after shell bootstrap. Prevent route A's slow
+// chunk from overwriting route B, and retry a temporarily failed chunk.
+const routerSource = fs.readFileSync('src/router/index.js', 'utf8');
+assert.match(routerSource, /createDeferredSeoScheduler\(/);
+assert.match(routerSource, /\(\) => import\("@\/utils\/seo"\)/);
+assert.match(routerSource, /if \(!failure\) void updateSeoAfterMount\(to\)/);
+assert.doesNotMatch(routerSource, /import\s*\{\s*applySeoMeta\s*\}\s*from/);
+
+let releaseSeo;
+const chunk = new Promise((resolve) => { releaseSeo = resolve; });
+let activePath = '/rank/baidu/realtime';
+const appliedSeo = [];
+const scheduleSeo = createDeferredSeoScheduler(
+  () => chunk,
+  () => activePath,
+);
+const staleSeo = scheduleSeo({ fullPath:'/rank/weibo/hot' });
+const newestSeo = scheduleSeo({ fullPath:activePath });
+releaseSeo({ applySeoMeta: (route) => appliedSeo.push(route.fullPath) });
+assert.equal(await staleSeo, false, 'old route must not overwrite newer SEO');
+assert.equal(await newestSeo, true);
+assert.deepEqual(appliedSeo, [activePath]);
+
+const errors = [];
+let loads = 0;
+const retrySeo = createDeferredSeoScheduler(
+  () => ++loads === 1
+    ? Promise.reject(new Error('temporary-chunk-failure'))
+    : Promise.resolve({ applySeoMeta:(route) => appliedSeo.push(route.fullPath) }),
+  () => activePath,
+  (error) => errors.push(error.message),
+);
+assert.equal(await retrySeo({ fullPath:activePath }), false);
+assert.deepEqual(errors, ['temporary-chunk-failure']);
+assert.equal(await retrySeo({ fullPath:activePath }), true);
+assert.equal(loads, 2, 'a failed chunk is allowed to retry once on later navigation');
+assert.equal(appliedSeo.length, 2);
 
 const vite = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'silent' });
 try {

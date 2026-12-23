@@ -5,11 +5,12 @@ export const WORLDS_2026_POOLS=Object.freeze([
 ]);
 // CBLOL 2026 final on Oct 10: LOS defeated FURIA 3–2, earning the direct
 // Swiss berth; FUR enters Play-Ins. The first two matchups were then drawn.
-// Match times/IDs are from LoL Esports; opponent pairs from the published draw.
+// Official LoL Esports schedule (2026-10-14): match IDs bind each pairing to
+// its own UTC start. Bracket display order is independent of start time.
 // Do not represent pre-match score as a result.
 export const WORLDS_2026_PLAYIN_DRAW=Object.freeze([
-  {id:'115660588583040710',home:'FUR',away:'MVK',startAt:'2026-10-15T18:00:00Z'},
-  {id:'115660588583171786',home:'C9',away:'KC',startAt:'2026-10-15T23:00:00Z'},
+  {id:'115660588583040710',home:'FUR',away:'MVK',startAt:'2026-10-15T23:00:00Z'},
+  {id:'115660588583171786',home:'C9',away:'KC',startAt:'2026-10-15T18:00:00Z'},
 ]);
 export const WORLDS_2026_DRAW_SOURCE='https://www.sheepesports.com/en/articles/worlds-2026-play-in-draw/en';
 export const WORLDS_2026_CBLOL_SOURCE='https://ge.globo.com/esports/blogs/por-dentro-dos-esports/post/2026/10/10/final-do-cblol-2026-los-e-campea-contra-a-furia.ghtml';

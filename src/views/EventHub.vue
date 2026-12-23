@@ -26,6 +26,14 @@
     <template v-else>
       <LolEventHero v-if="isLolEvent" :active-id="eventSlug" :locale="locale" :title="localizedEventTitle" :eyebrow="eventUi.eyebrow" :status="eventData?.status" :status-label="eventData ? statusLabel(eventData.status) : ''" :logo="eventConfig?.hero?.logo" :edition="lolHeroEditionMark" :demacia="eventSlug === 'demacia-cup-2026'" :meta="lolHeroMeta" :description="eventUi.description" :links="lolHeroLinks" :services-label="liveDashboardCopy.eventServices">
         <template #tools><button v-if="eventData && eventData.status !== 'completed'" type="button" class="event-refresh-button" :class="{ 'is-loading': loading || scheduleLoading || topicLoading }" :disabled="loading || scheduleLoading || topicLoading" :title="refreshError || liveDashboardCopy.refreshNow" :aria-label="liveDashboardCopy.refreshNow" @click="refreshEventHubNow"><n-icon class="event-refresh-button__icon" :component="Refresh" aria-hidden="true" /><span>{{ liveDashboardCopy.refreshNow }}</span></button></template>
+        <template v-if="eventSlug === 'worlds-2026'" #focus>
+          <div class="worlds-hero-champion" role="status">
+            <svg class="worlds-hero-champion__trophy" viewBox="0 0 32 36" aria-hidden="true"><path d="M9 3h14v8c0 7-3 10-7 10s-7-3-7-10V3Zm0 3H3v4c0 5 3 8 7 8m13-12h6v4c0 5-3 8-7 8M16 21v8m-6 4h12m-10-4h8v4H12Z"/></svg>
+            <img src="/assets/worlds-2026/blg-logo.png" alt="BLG" width="56" height="56" decoding="async" />
+            <div class="worlds-hero-champion__identity"><span>{{ worldsHeroChampionCopy.champion }}</span><strong>BLG</strong></div>
+            <div class="worlds-hero-champion__result"><strong>3–1</strong><span>{{ worldsHeroChampionCopy.won }} <img src="https://static.lolesports.com/teams/1773829250929_GENGLOGO_GOLD.png" alt="GEN" width="24" height="24" loading="lazy" /> GEN</span></div>
+          </div>
+        </template>
         <template #watch><Worlds2026Watch v-if="eventSlug === 'worlds-2026'" :locale="locale" /><EventWatchLinks v-else :platforms="lolHeroWatchPlatforms" :locale="locale" :kind="eventData?.status === 'completed' ? 'replay' : 'live'" /></template>
       </LolEventHero>
       <section v-else class="event-hero">
@@ -297,12 +305,12 @@
           </nav>
         </div>
         <div v-show="worldsSection === 'bracket'" class="worlds-bracket-panel" role="tabpanel" :aria-label="worldsNavigationCopy.sections[0]?.label">
-          <Worlds2026Bracket :locale="locale" :teams="standingsData?.entries || []" :schedule-items="scheduleData?.items || []" @open-schedule="selectWorldsSection('schedule')"
+          <Worlds2026Bracket :locale="locale" :teams="standingsData?.entries || []" :schedule-items="scheduleData?.items || []" :section="worldsSection" @open-schedule="selectWorldsSection('schedule')"
             :schedule-complete="scheduleScope === 'all' && scheduleData?.total === scheduleData?.items?.length && scheduleData?.total > 0"
-            :refresh-key="overview?.generatedAt" />
+            :refresh-key="worldsBracketRefreshKey" @playin-result="worldsConfirmedPlayInWinner = $event" @swiss-first-round="worldsSwissFirstRound = $event" @swiss-progress="worldsSwissProgress = $event" @knockout-placements="worldsKnockoutPlacements = $event" />
         </div>
         <div v-show="worldsSection === 'guide'" class="worlds-format-panel" role="tabpanel" :aria-label="worldsNavigationCopy.sections[1]?.label">
-          <Worlds2026Guide :locale="locale" :teams="standingsData?.entries || []" :stages="eventData?.stages || []" :stage-date-labels="eventUi.stageDateLabels || {}" :stage-venue-labels="eventUi.stageVenueLabels || {}" />
+          <Worlds2026Guide :locale="locale" :teams="standingsData?.entries || []" :playin-winner="worldsConfirmedPlayInWinner" :swiss-first-round="worldsSwissFirstRound" :swiss-qualified-teams="worldsSwissProgress.qualified" :swiss-eliminated-teams="worldsSwissProgress.eliminated" :knockout-placements="worldsKnockoutPlacements" :stages="eventData?.stages || []" :stage-date-labels="eventUi.stageDateLabels || {}" :stage-venue-labels="eventUi.stageVenueLabels || {}" />
         </div>
         </section>
         <article
@@ -327,15 +335,15 @@
                 · {{ standingsData.pendingCount }} {{ eventUi.pendingLabel || copy.pending }}
               </template>
             </span>
-            <span v-else-if="medalData" class="panel-count">
+            <span v-else-if="medalTableData" class="panel-count">
               <template v-if="eventSearchNeedle">
-                {{ filteredMedalStandings.length }} / {{ medalData.total }}
+                {{ filteredMedalStandings.length }} / {{ medalTableData.total }}
               </template>
               <template v-else>
-                {{ medalData.total }}
+                {{ medalTableData.total }}
               </template>
-              {{ copy.medalDelegations || copy.delegations }}
-              <template v-if="eventData?.nocCount">
+              {{ historicalMedalEdition ? medalHistoryCopy.topTen : (copy.medalDelegations || copy.delegations) }}
+              <template v-if="!historicalMedalEdition && eventData?.nocCount">
                 · {{ eventData.nocCount }} {{ copy.nocs }}
               </template>
             </span>
@@ -358,7 +366,7 @@
             </div>
             <details class="worlds-route-compact__details">
               <summary>{{ eventUi.worldsFormatDetail || '查看完整赛制与赛事路线' }}</summary>
-              <Worlds2026Primer :locale="locale" />
+              <Worlds2026Primer :locale="locale" :playin-winner="worldsConfirmedPlayInWinner" :swiss-first-round="worldsSwissFirstRound" />
             </details>
           </div>
 
@@ -442,10 +450,27 @@
           </template>
 
           <template v-else>
-            <div v-if="loading && !medalData" class="panel-loading">
+            <div v-if="eventSlug === 'aichi-nagoya-2026'" class="medal-edition-controls">
+              <div class="medal-edition-controls__tabs" role="group" :aria-label="medalHistoryCopy.group">
+                <button
+                  v-for="edition in medalEditionOptions"
+                  :key="edition.id"
+                  type="button"
+                  :class="{ 'is-active': selectedMedalEdition === edition.id }"
+                  :aria-pressed="selectedMedalEdition === edition.id"
+                  @click="selectedMedalEdition = edition.id"
+                >{{ edition.label }}</button>
+              </div>
+              <a v-if="historicalMedalEdition" class="medal-edition-controls__source"
+                :href="historicalMedalEdition.sourceUrl" target="_blank"
+                rel="nofollow noopener noreferrer">{{ medalHistoryCopy.source }} ↗</a>
+              <small v-if="historicalMedalEdition?.heldYear !== undefined && historicalMedalEdition.heldYear !== historicalMedalEdition.editionYear"
+                class="medal-edition-controls__context">{{ medalHistoryCopy.held2023 }}</small>
+            </div>
+            <div v-if="loading && !medalTableData" class="panel-loading">
               <n-skeleton text :repeat="8" />
             </div>
-            <div v-else-if="medalData?.standings?.length" class="medal-table-wrap">
+            <div v-else-if="medalTableData?.standings?.length" class="medal-table-wrap">
               <table class="medal-table">
                 <thead>
                   <tr>
@@ -543,14 +568,14 @@
                     :class="{ 'is-active': selectedDate === currentScheduleDate }"
                     @click="showToday"
                   >
-                    {{ copy.today }}
+                    {{ isAichiArchived ? aichiArchivedQuickDateCopy.today : copy.today }}
                   </button>
                   <button
                     type="button"
                     class="schedule-today"
                     @click="showYesterday"
                   >
-                    {{ copy.yesterday }}
+                    {{ isAichiArchived ? aichiArchivedQuickDateCopy.yesterday : copy.yesterday }}
                   </button>
                   <label>
                     <span class="sr-only">{{ copy.date }}</span>
@@ -662,6 +687,7 @@
             </button>
           </div>
 
+          <Worlds2026LplPulse v-if="eventSlug === 'worlds-2026' && worldsSection === 'schedule'" :locale="locale" />
           <p v-if="scheduleData?.isStaticFallback" class="schedule-fallback-note" role="status">{{ locale.startsWith('zh') ? '实时赛程暂不可读；当前回退快照仅覆盖 ' : 'Live schedule unavailable; the static snapshot covers only ' }}{{ scheduleData.snapshotDate }}</p>
           <div v-if="scheduleLoading" class="panel-loading">
             <n-skeleton text :repeat="8" />
@@ -859,7 +885,12 @@
               <span class="panel-kicker">{{ eventUi.newsKicker || 'LoL Esports' }}</span>
               <h2>{{ eventUi.worldsUpdatesTitle || '资讯动态' }}</h2>
             </div>
-            <span class="worlds-insights__count">{{ filteredWorldsUpdates.length }}</span>
+            <span v-if="worldsUpdateFilter === 'topic' && (!worldsArchiveLoading || visibleWorldsUpdates.length)" class="worlds-insights__count worlds-insights__count--breakdown"
+                  role="status" :aria-label="`${worldsArchiveCopy.todayCompact} ${worldsTodayCount} · ${worldsArchiveCopy.historyCompact} ${worldsHistoryCount}`">
+              <span>{{ worldsArchiveCopy.todayCompact }} <strong>{{ worldsTodayCount }}</strong></span>
+              <span v-if="worldsHistoryCount">· {{ worldsArchiveCopy.historyCompact }} <strong>{{ worldsHistoryCount }}</strong></span>
+            </span>
+            <span v-else class="worlds-insights__count">{{ filteredWorldsUpdates.length }}</span>
           </header>
           <div class="worlds-insights__tabs" role="group" :aria-label="eventUi.worldsUpdatesTitle || '资讯动态'">
             <button v-for="tab in worldsUpdateTabs" :key="tab.key" type="button"
@@ -868,15 +899,31 @@
               {{ tab.label }}
             </button>
           </div>
-          <div v-if="loading && !newsData && !briefData" class="panel-loading">
+          <div v-if="worldsUpdateFilter === 'official' && (briefReadFailure || regionalReadFailure)" class="worlds-insights__read-note" role="status">
+            <span>{{ locale.startsWith('zh') ? '部分官方资讯读取失败，已保留成功获取的内容。' : 'Some official news reads failed; available items are preserved.' }}</span>
+            <button type="button" @click="loadBriefs(true); loadRegionalNews(true)">{{ locale.startsWith('zh') ? '重试官方动态' : 'Retry official updates' }}</button>
+          </div>
+          <div v-if="worldsUpdateFilter === 'topic' && worldsArchiveError"
+               class="worlds-insights__read-note" role="status">
+            <span>{{ worldsArchiveCopy.unavailable }}</span>
+            <button type="button" @click="loadWorldsArchive(true)">{{ copy.retry }}</button>
+          </div>
+          <!-- Render already verified editorial/official entries while optional async feeds settle. -->
+          <div v-if="(worldsUpdateFilter === 'topic' && worldsArchiveLoading && !visibleWorldsUpdates.length) ||
+                      (worldsUpdateFilter === 'official' && loading && !newsData && !briefData && !visibleWorldsUpdates.length)"
+               class="panel-loading" role="status">
+            <span v-if="worldsUpdateFilter === 'topic'">{{ worldsArchiveCopy.loading }}</span>
             <n-skeleton text :repeat="5" />
           </div>
-          <EventHotRankList v-else-if="worldsUpdateFilter === 'topic' && visibleWorldsUpdates.length" :items="visibleWorldsUpdates" :locale="locale" :offset="0" />
+          <template v-else-if="worldsUpdateFilter === 'topic' && visibleWorldsUpdates.length">
+            <EventHotRankList :items="visibleWorldsUpdates" :locale="locale" :offset="0" />
+          </template>
           <div v-else-if="worldsUpdateFilter === 'official' && visibleWorldsUpdates.length" class="worlds-insights__feed" aria-live="polite" tabindex="0" @scroll.passive="loadWorldsUpdatesOnScroll">
             <article v-for="item in visibleWorldsUpdates" :key="item.key"
               class="worlds-insights__item">
               <a class="worlds-insights__primary-link" :href="item.url" target="_blank" rel="nofollow noopener noreferrer"
-                :title="item.summary || item.title">
+                :title="item.summary || item.title"
+                @click="openWorldsEntry($event, item, visibleWorldsUpdates)">
               <n-tooltip v-if="item.summary" trigger="hover" placement="left" :delay="200">
                 <template #trigger><strong>{{ item.title }}</strong></template>
                 <span>{{ item.summary }}</span>
@@ -895,14 +942,34 @@
               </a>
             </article>
           </div>
-          <div v-else class="worlds-insights__empty">
-            {{ worldsUpdateFilter === 'topic'
-              ? (eventUi.worldsNoTopics || copy.noTopics)
-              : (eventUi.worldsNoNews || copy.noNews) }}
+          <div v-else class="worlds-insights__empty" role="status">
+            <template v-if="worldsUpdateFilter === 'topic' && topicError">
+              {{ locale.startsWith('zh') ? '热议榜暂时无法读取，可重试或切换官方动态。' : 'Trending topics could not be loaded. Retry or open official updates.' }}
+              <button type="button" class="worlds-insights__more" @click="loadTopic(true)">{{ locale.startsWith('zh') ? '重试热议榜' : 'Retry trending topics' }}</button>
+              <button v-if="worldsOfficialCount > 0" type="button" class="worlds-insights__more" @click="worldsUpdateFilter = 'official'; worldsUpdatesVisible = 8">
+                {{ locale.startsWith('zh') ? `查看官方动态 (${worldsOfficialCount})` : `View official updates (${worldsOfficialCount})` }}
+              </button>
+            </template>
+            <template v-else-if="worldsUpdateFilter === 'topic'">
+              {{ eventUi.worldsNoTopics || copy.noTopics }}
+              <button v-if="worldsOfficialCount > 0" type="button" class="worlds-insights__more" @click="worldsUpdateFilter = 'official'; worldsUpdatesVisible = 8">
+                {{ locale.startsWith('zh') ? `查看官方动态 (${worldsOfficialCount})` : `View official updates (${worldsOfficialCount})` }}
+              </button>
+            </template>
+            <template v-else>{{ eventUi.worldsNoNews || copy.noNews }}</template>
           </div>
           <button v-if="worldsUpdatesCanExpand" class="worlds-insights__more" type="button" @click="worldsUpdatesVisible += 8">
             {{ copy.showMore }} · {{ visibleWorldsUpdates.length }}/{{ filteredWorldsUpdates.length }}
           </button>
+          <p v-if="worldsUpdateFilter === 'topic' && worldsArchiveMissingTailNote"
+             class="worlds-insights__archive-gap" role="note">{{ worldsArchiveMissingTailNote }}</p>
+          <details v-if="worldsUpdateFilter === 'topic' && worldsArchiveData && worldsHistoryCount"
+                   class="worlds-insights__history-method">
+            <summary>{{ worldsArchiveCopy.methodology }}</summary>
+            <p>{{ worldsArchiveCopy.recordedRange }} {{ worldsArchiveObservedLabel || worldsArchiveCopy.noObservedRange }}</p>
+            <p>{{ worldsArchiveCopy.queryRange }} {{ worldsArchiveWindowLabel }}</p>
+            <p>{{ worldsArchiveCopy.scope }}</p>
+          </details>
         </aside>
         <aside v-if="eventSlug === 'aichi-nagoya-2026'" class="event-panel worlds-insights aichi-insights" :aria-label="aichiArchiveCopy.newsTitle">
           <header class="worlds-insights__head">
@@ -928,7 +995,7 @@
           <EventHotRankList v-else-if="aichiUpdateFilter === 'topic' && visibleAichiUpdates.length" :items="visibleAichiUpdates" :locale="locale" :offset="0" />
           <div v-else-if="aichiUpdateFilter === 'official' && visibleAichiUpdates.length" class="worlds-insights__feed" aria-live="polite" tabindex="0" @scroll.passive="loadAichiUpdatesOnScroll">
             <article v-for="item in visibleAichiUpdates" :key="item.key" class="worlds-insights__item">
-              <a :href="item.url" target="_blank" rel="nofollow noopener noreferrer" class="worlds-insights__primary-link" :title="item.summary || item.title">
+              <a :href="item.url" target="_blank" rel="nofollow noopener noreferrer" class="worlds-insights__primary-link" :title="item.summary || item.title" @click="openWorldsEntry($event, item, visibleAichiUpdates)">
                 <n-tooltip v-if="item.summary" trigger="hover" placement="left" :delay="200">
                   <template #trigger><strong>{{ item.title }}</strong></template>
                   <span>{{ item.summary }}</span>
@@ -1072,6 +1139,7 @@
                       target="_blank"
                       rel="noopener noreferrer"
                       class="topic-card__title-link"
+                      @click="openEventTopicCard($event, item)"
                     >
                       <h3>{{ localizedTopicTitle(item) }}</h3>
                     </a>
@@ -1193,13 +1261,14 @@
         </div>
         <div v-else-if="filteredNewsItems.length" class="news-timeline">
           <a
-            v-for="item in filteredNewsItems"
+            v-for="(item, idx) in filteredNewsItems"
             :key="item.url"
             :title="item.title"
             :href="item.url"
             target="_blank"
             rel="noopener noreferrer"
             class="news-timeline__item"
+            @click="openEventNewsItem($event, item, idx)"
           >
             <div class="news-timeline__rail">
               <time>{{ formatNewsDate(item.publishedAt) }}</time>
@@ -1240,11 +1309,16 @@ import Worlds2026Primer from '@/components/Worlds2026Primer.vue';
 import Worlds2026Guide from '@/components/Worlds2026Guide.vue';
 import Worlds2026Bracket from '@/components/Worlds2026Bracket.vue';
 import Worlds2026Watch from '@/components/Worlds2026Watch.vue';
+import Worlds2026LplPulse from '@/components/Worlds2026LplPulse.vue';
 import EventHotRankList from '@/components/EventHotRankList.vue';
 import { WORLDS_2026_NEWS_ZH } from '@/data/events/worlds-2026-primer.mjs';
 import { mergeWorldsOfficialStories, worldsOfficialUrlIdentity } from '@/utils/worldsOfficialNews.mjs';
+import { formatWorldsArchiveWindow,formatWorldsArchiveObservedWindow,worldsArchiveMissingTail,formatWorldsArchiveMissingTail } from '@/utils/worldsArchiveWindow.mjs';
+import { selectWorldsHotMix,orderWorldsUnifiedUpdates } from '@/utils/worldsHotMix.mjs';
+import { readEventSupplement } from '@/utils/eventSupplementRecovery.mjs';
 import EventWatchLinks from "@/components/EventWatchLinks.vue";
 import { isSameResultsPage } from "@/utils/eventResults.js";
+import { useItemMockupTrigger } from "@/composables/useItemMockupTrigger";
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Fire, Refresh } from "@icon-park/vue-next";
 import { useRoute, useRouter } from "vue-router";
@@ -1286,6 +1360,7 @@ import { getSourceLogo, getSourceLogoFallback } from "@/utils/sourceLogos";
 import { formatCompactMetric } from "@/utils/compactMetric";
 import { translateReadableTitles } from "@/utils/readableTitles";
 import EventCompetitionGuide from "@/components/EventCompetitionGuide.vue";
+import { ASIAN_GAMES_MEDAL_HISTORY } from "@/data/events/asian-games-medal-history.mjs";
 import LolEventHero from "@/components/LolEventHero.vue";
 import { mainStore } from "@/store";
 
@@ -1351,7 +1426,13 @@ const lolHeroLinks = computed(() => {
         {url:eventConfig.value?.rulesUrl,label:eventUi.value.rulesLabel || copy.value.officialSite},
         ...(data.status !== 'completed' ? [{url:eventConfig.value?.ticketsUrl,label:eventUi.value.ticketsLabel || copy.value.officialSite}] : []),
       ].filter(item=>item.url)},
-      {url:'https://lpl.qq.com/',label:locale.value==='zh-TW'?'LPL 賽事官網':locale.value==='zh-CN'?'LPL 赛事官网':'LPL Official'},
+      {url:'https://lpl.qq.com/web202301/event.html?gameId=246&tabId=main',
+        label:locale.value==='zh-TW'?'LPL S16 賽事專區':locale.value==='zh-CN'?'LPL S16 赛事专区':'LPL Worlds 2026',
+        children:[
+          {url:'https://lpl.qq.com/web202301/event.html?gameId=246&tabId=main',label:locale.value==='zh-TW'?'賽事總覽':locale.value==='zh-CN'?'赛事总览':'Event overview'},
+          {url:'https://lpl.qq.com/web202301/event.html?gameId=246&tabId=progress',label:locale.value==='zh-TW'?'賽事進度':locale.value==='zh-CN'?'赛事进度':'Tournament progress'},
+          {url:'https://lpl.qq.com/web202301/event.html?gameId=246&tabId=schedule',label:locale.value==='zh-TW'?'完整賽程':locale.value==='zh-CN'?'完整赛程':'Match schedule'},
+        ]},
     ];
   }
   const links = [
@@ -1832,13 +1913,47 @@ const UPCOMING_SCHEDULE_STATUSES = new Set([
 
 const overview = ref(null);
 const medalData = ref(null);
+const selectedMedalEdition = ref("current");
+const medalHistoryCopy = computed(() => ({
+  "zh-CN": { current: "爱知·名古屋 2026", group: "选择亚运会届次", topTen: "历史前十名", source: "OCA 官方完整奖牌榜", held2023: "杭州 2022 届于 2023 年举行" },
+  "zh-TW": { current: "愛知·名古屋 2026", group: "選擇亞運會屆次", topTen: "歷史前十名", source: "OCA 官方完整獎牌榜", held2023: "杭州 2022 屆於 2023 年舉行" },
+  en: { current: "Aichi–Nagoya 2026", group: "Asian Games edition", topTen: "historical top 10", source: "Full official OCA medal table", held2023: "Hangzhou 2022 was held in 2023" },
+  ja: { current: "愛知・名古屋 2026", group: "アジア大会の開催回", topTen: "過去の上位10か国・地域", source: "OCA公式の全メダル順位", held2023: "杭州2022大会は2023年開催" },
+  ko: { current: "아이치·나고야 2026", group: "아시안게임 대회", topTen: "과거 상위 10개 NOC", source: "OCA 공식 전체 메달 순위", held2023: "항저우 2022 대회는 2023년에 개최" },
+})[locale.value] || {
+  current: "Aichi–Nagoya 2026", group: "Asian Games edition", topTen: "historical top 10",
+  source: "Full official OCA medal table", held2023: "Hangzhou 2022 was held in 2023",
+});
+const historicalMedalEdition = computed(() =>
+  eventSlug.value === "aichi-nagoya-2026"
+    ? ASIAN_GAMES_MEDAL_HISTORY.find((item) => item.id === selectedMedalEdition.value) || null
+    : null,
+);
+const medalEditionOptions = computed(() => [
+  { id: "current", label: medalHistoryCopy.value.current },
+  ...ASIAN_GAMES_MEDAL_HISTORY.map((item) => ({
+    id: item.id, label: item.labels[locale.value] || item.labels.en,
+  })),
+]);
+watch(eventSlug, () => { selectedMedalEdition.value = "current"; });
+const medalTableData = computed(() => historicalMedalEdition.value
+  ? { standings: historicalMedalEdition.value.standings, total: historicalMedalEdition.value.standings.length }
+  : medalData.value);
 const standingsData = ref(null);
 const scheduleData = ref(null);
 const newsData = ref(null);
 const briefData = ref(null);
 const regionalNewsData = ref(null);
+const briefReadFailure = ref('');
+const regionalReadFailure = ref('');
+let briefReadGeneration = 0, regionalReadGeneration = 0;
 const newBriefUrls = ref(new Set());
 const topicData = ref(null);
+const worldsArchiveData = ref(null);
+const worldsArchiveLoading = ref(false);
+const worldsArchiveError = ref('');
+let worldsArchiveRevision = 0;
+const topicError = ref('');
 const archiveTopicData = ref(null);
 const archiveTopicLoading = ref(false);
 const archiveTopicError = ref('');
@@ -1857,6 +1972,7 @@ const scheduleBrowseSnapshot = ref(null);
 const fatalError = ref("");
 const refreshError = ref("");
 const disciplineCatalog = ref([]);
+const disciplineCatalogLocale = ref('');
 const hydratedScheduleResultDates = new Set();
 let scheduleResultHydrationVersion = 0;
 const initialScheduleScope = ["range", "all"].includes(String(route.query.scope || ""))
@@ -1881,6 +1997,20 @@ const eventSearchQuery = computed(() =>
 
 const eventData = computed(() => overview.value?.event || null);
 const worldsSection = ref('bracket');
+// A stable counter separates explicit refreshes from fallback/live overview timestamps.
+const worldsBracketRefreshKey = ref(0);
+// Supplied only by the bracket's verified official Play-In final, never static predictions.
+const worldsConfirmedPlayInWinner = ref('');
+const worldsSwissFirstRound = ref([]);
+const worldsSwissProgress = ref({qualified:[],eliminated:[]});
+const worldsKnockoutPlacements = ref(null);
+const worldsHeroChampionCopy = computed(() => ({
+  'zh-CN': { champion: 'S16 总冠军', won: '胜' },
+  'zh-TW': { champion: 'S16 總冠軍', won: '勝' },
+  en: { champion: 'World Champion', won: 'def.' },
+  ja: { champion: 'S16 世界王者', won: '勝' },
+  ko: { champion: 'S16 우승', won: '승' },
+})[locale.value] || { champion: 'World Champion', won: 'def.' });
 const selectWorldsSection = (key) => {
   worldsSection.value = key;
   if (key === 'schedule' && scheduleScope.value === 'day') {
@@ -2469,6 +2599,24 @@ const loadAichiUpdatesOnScroll = (event) => {
 };
 const worldsUpdateFilter = ref("topic");
 const worldsUpdatesVisible = ref(8);
+const worldsArchiveCopy = computed(() => ({
+  'zh-CN': { todayCompact:'今日',historyCompact:'往期',liveShort:'实时',historyShort:'历史',browseHistory:'查看赛事回顾', methodology:'查看检索口径',  queryRange:'检索区间',recordedRange:'当前返回记录跨度',noObservedRange:'暂无匹配记录',entries:'历史话题',targets:'有记录来源', title:'赛事热议回顾', window:'历史观测区间以数据为准', basis:'从赛前预热到比赛期间及赛后，记录本站已保存的相关热搜观测；与当前热议榜分开，不代表此刻仍在榜。', source:'抖音原始热榜', bestRank:'历史最佳', peak:'观测峰值', observations:'实测次数', loading:'正在读取历史记录…', unavailable:'历史记录暂时无法读取，不能用当前热榜替代。', scope:'仅覆盖本站已保存的授权榜单历史观测；不同平台热度不相加，缺少记录不代表当天没有讨论。' },
+  'zh-TW': { todayCompact:'今日',historyCompact:'往期',liveShort:'即時',historyShort:'歷史',browseHistory:'查看賽事回顧', methodology:'檢視檢索口徑',  queryRange:'檢索區間',recordedRange:'目前回傳紀錄跨度',noObservedRange:'尚無相符記錄',entries:'歷史話題',targets:'有記錄來源', title:'賽事熱議回顧', window:'歷史觀測區間依資料為準', basis:'從賽前預熱、比賽期間至賽後，呈現本站保存的相關抖音熱榜觀測，並非當前排名。', source:'抖音原始熱門榜', bestRank:'歷史最佳', peak:'觀測峰值', observations:'觀測次數', loading:'正在讀取歷史記錄…', unavailable:'歷史資料暫不可用，不會拿目前排名冒充歷史。', scope:'僅涵蓋本站已保存的授權榜單觀測；不同平台熱度不相加，缺少記錄不代表沒有討論。' },
+  en: { todayCompact:'Today',historyCompact:'Earlier',liveShort:'live',historyShort:'archived',browseHistory:'Browse history', methodology:'Search methodology',  queryRange:'Search period',recordedRange:'Returned record span',noObservedRange:'No saved records',entries:'Historical topics',targets:'Sources with records', title:'Worlds discussion history', window:'Verified historical interval', basis:'Historical provider-specific observations can span buildup, tournament and aftermath; they are saved source records, not current rankings.', source:'Douyin archive', bestRank:'Best rank', peak:'Observed peak', observations:'Samples', loading:'Loading historic evidence…', unavailable:'History temporarily unavailable; live rankings will not replace it.', scope:'Only preserved permitted-source observations; source heat is never aggregated across platforms. Missing records do not mean no discussion.' },
+  ja: { todayCompact:'今日',historyCompact:'過去',liveShort:'現在',historyShort:'履歴',browseHistory:'履歴を見る', methodology:'検索方法',  queryRange:'検索期間',recordedRange:'今回の記録期間',noObservedRange:'記録なし',entries:'履歴件数',targets:'観測ソース', title:'大会トピックの履歴', window:'実際の観測期間', basis:'大会前・大会期間中・終了後の保存済みソース別観測であり、現在の順位ではありません。', source:'抖音の履歴', bestRank:'最高順位', peak:'観測ピーク', observations:'観測回数', loading:'履歴を読み込み中…', unavailable:'履歴を取得できません。現在の順位で代用しません。', scope:'保存済みの許可済みソース別記録だけが対象です。媒体ごとの人気値は合算せず、記録がない日も議論がなかったとは限りません。' },
+  ko: { todayCompact:'오늘',historyCompact:'지난',liveShort:'현재',historyShort:'기록',browseHistory:'이전 기록 보기', methodology:'검색 범위 설명',  queryRange:'검색 기간',recordedRange:'이번 기록 기간',noObservedRange:'기록 없음',entries:'과거 주제',targets:'관측 소스', title:'대회 화제 기록', window:'실제 관측 기간', basis:'대회 전후와 경기 중에 저장된 플랫폼별 실제 관측 기록이며 현재 순위가 아닙니다.', source:'더우인 기록', bestRank:'최고 순위', peak:'관측 최고치', observations:'관측 횟수', loading:'과거 기록을 불러오는 중…', unavailable:'기록을 읽을 수 없습니다. 현재 순위로 대체하지 않습니다.', scope:'저장된 허용 소스의 기록만 표시하며 플랫폼별 인기도를 합산하지 않습니다. 기록이 없다고 화제가 없었던 것은 아닙니다.' },
+})[locale.value] || { todayCompact:'Today',historyCompact:'Earlier',liveShort:'live',historyShort:'archived',browseHistory:'Browse history',methodology:'Search methodology',queryRange:'Search period',recordedRange:'Observed span',noObservedRange:'No records',entries:'Topics',targets:'Sources',title:'Worlds discussion history', window:'Verified interval', basis:'Historical Douyin observations, not live rankings.', source:'Douyin archive',bestRank:'Best rank',peak:'Observed peak',observations:'Samples',loading:'Loading history…',unavailable:'History unavailable.',scope:'Verified authorized-source observations only; no cross-platform heat sum.' });
+const worldsArchiveWindowLabel = computed(() =>
+  formatWorldsArchiveWindow(worldsArchiveData.value?.window, locale.value) || worldsArchiveCopy.value.window
+);
+const worldsArchiveObservedLabel = computed(() => formatWorldsArchiveObservedWindow(worldsArchiveData.value?.events,locale.value));
+const worldsArchiveMissingTailNote = computed(() => formatWorldsArchiveMissingTail(
+  worldsArchiveMissingTail(worldsArchiveData.value?.events),locale.value));
+// One ranked list: today’s genuinely new waves, with verified earlier
+// observations filling only genuine gaps. Archived sources are never live.
+const worldsMixedTopics = computed(() => selectWorldsHotMix(topicData.value?.events, worldsArchiveData.value?.events));
+const worldsTodayCount = computed(() => filteredWorldsUpdates.value.filter(item => item.hotFreshness === 'today').length);
+const worldsHistoryCount = computed(() => filteredWorldsUpdates.value.filter(item => item.hotFreshness === 'history').length);
 const worldsUpdateTabs = computed(() => {
   const labels = {
     "zh-CN": ["全部", "官方动态", "热议榜"],
@@ -2506,26 +2654,35 @@ const worldsUnifiedUpdates = computed(() => {
   const official = mergeWorldsOfficialStories(officialCandidates,locale.value);
   const officialIds = new Set(officialCandidates.map(item => worldsUpdateUrlIdentity(item.url)));
   const topics = [];
-  for (const item of Array.isArray(topicData.value?.events) ? topicData.value.events : []) {
-    const url = topicEventUrl(item);
-    const title = localizedTopicTitle(item);
+  for (const {event:item, origin, freshness} of worldsMixedTopics.value) {
+    const historical = freshness === 'history';
+    const fromArchive = origin === 'archive';
+    const url = fromArchive ? item.url : topicEventUrl(item);
+    const title = fromArchive ? String(item.title || '').trim() : localizedTopicTitle(item);
     const identity = worldsUpdateUrlIdentity(url);
     if (!identity || !title || officialIds.has(identity)) continue;
+    const archiveSources = fromArchive
+      ? (Array.isArray(item.sources) && item.sources.length
+          ? item.sources
+          : (item.sourceKey ? [{ sourceKey: item.sourceKey, variant: item.variant || '', title, url, rank: item.bestRank || null }] : []))
+      : [];
     topics.push({
       key: "topic:" + String(item.eventKey || identity), kind: "topic", url,
-      title, summary: localizedTopicSummary(item) || "",
-      publishedAt: "", source: topicPrimarySource(item)?.sourceName || (eventUi.value.worldsTopicTag || "热议"),
-      sourceCount: item.sourceCount || 0, bestRank: item.bestRank || null,
-      score: item.score != null && Number.isFinite(Number(item.score)) ? Number(item.score) : null,
-      scoreMethod: item.scoreMethod || '', evidenceSources: item.sources || [],
+      title, summary: fromArchive ? '' : (localizedTopicSummary(item) || ''),
+      publishedAt: "", source: fromArchive
+        ? getSourceLabel(item.sourceKey,locale.value,item.sourceKey)
+        : (topicPrimarySource(item)?.sourceName || (eventUi.value.worldsTopicTag || "热议")),
+      sourceCount: item.sourceCount || 1, bestRank: item.bestRank || null,
+      observedHours: Number(item.observedHours) || 0,
+      score: !historical && item.score != null && Number.isFinite(Number(item.score)) ? Number(item.score) : null,
+      scoreMethod: !historical ? (item.scoreMethod || '') : '', evidenceSources: fromArchive ? archiveSources : (item.sources || []),
+      hotFreshness: freshness, hotObservedAt: String(item.lastSeenAt || ''),
+      hotStartedAt: fromArchive ? String(item.firstSeenAt || '') : String(item.currentWaveStartedAt || ''),
     });
   }
-  return [...official, ...topics].sort((a, b) => {
-    if (a.kind !== b.kind) return a.kind === "topic" ? 1 : -1;
-    const when = (v) => Number.isFinite(Date.parse(v.publishedAt)) ? Date.parse(v.publishedAt) : 0;
-    return when(b) - when(a) || a.title.localeCompare(b.title);
-  });
+  return orderWorldsUnifiedUpdates(official,topics);
 });
+const worldsOfficialCount = computed(() => worldsUnifiedUpdates.value.filter((item) => item.kind === "official").length);
 const filteredWorldsUpdates = computed(() => {
   const filtered = worldsUnifiedUpdates.value.filter((item) => {
     if (worldsUpdateFilter.value !== "all" && item.kind !== worldsUpdateFilter.value) return false;
@@ -2556,6 +2713,16 @@ const formatWorldsUpdateDate = (value) => {
 const isAichiArchived = computed(() =>
   eventSlug.value === "aichi-nagoya-2026" && Date.now() >= Date.parse("2026-10-05T00:00:00+09:00")
 );
+// On a completed event, these buttons navigate to the archived event's
+// reference day and its predecessor, not the viewer's current calendar day.
+const aichiArchivedQuickDateCopy = computed(() => ({
+  'zh-CN': {today:'最后赛日',yesterday:'前一日'},
+  'zh-TW': {today:'最後賽日',yesterday:'前一日'},
+  en: {today:'Final day',yesterday:'Previous day'},
+  ja: {today:'最終日',yesterday:'前日'},
+  ko: {today:'마지막 날',yesterday:'전날'},
+})[locale.value] || {today:'Final day',yesterday:'Previous day'});
+
 const isNewBrief = (item) => newBriefUrls.value.has(String(item?.url || ""));
 const currentScheduleDate = computed(() => {
   const fallback = String(overview.value?.today || "").slice(0, 10);
@@ -2658,8 +2825,8 @@ const localizedNocName = (row) =>
     locale.value,
   );
 const filteredMedalStandings = computed(() => {
-  const rows = Array.isArray(medalData.value?.standings)
-    ? medalData.value.standings
+  const rows = Array.isArray(medalTableData.value?.standings)
+    ? medalTableData.value.standings
     : [];
   if (!eventSearchNeedle.value) return rows;
   return rows.filter((row) =>
@@ -2875,6 +3042,74 @@ const topicEvidenceSources = (item) => {
 const topicEventUrl = (item) => {
   const source = topicPrimarySource(item);
   return source?.url || source?.mobileUrl || "#";
+};
+
+const { openItemMockup } = useItemMockupTrigger();
+
+const openWorldsEntry = (event, item, list = []) => {
+  const arr = Array.isArray(list) && list.length ? list : [item];
+  const idx = Math.max(0, arr.indexOf(item));
+  openItemMockup({
+    event,
+    item,
+    items: arr,
+    activeIndex: idx,
+    getSourceName: (entry) => entry?.source || "event",
+    getSourceLabel: (entry) => entry?.source || copy.value?.officialUpdates || "Official",
+    getFallbackUrl: (entry) => entry?.url || "",
+    extraMeta: { surface: "event-hub-updates" },
+  });
+};
+
+const openEventTopicCard = (event, item) => {
+  const url = topicEventUrl(item);
+  if (!url || url === "#") return;
+  const list = visibleTopicEvents.value || [item];
+  const idx = Math.max(0, list.indexOf(item));
+  openItemMockup({
+    event,
+    item: {
+      title: localizedTopicTitle(item),
+      desc: localizedTopicSummary(item) || "",
+      url,
+      cover: topicPrimarySource(item)?.cover || "",
+    },
+    items: list.map((entry) => ({
+      title: localizedTopicTitle(entry),
+      desc: localizedTopicSummary(entry) || "",
+      url: topicEventUrl(entry),
+      cover: topicPrimarySource(entry)?.cover || "",
+    })),
+    activeIndex: idx,
+    getSourceName: (_, pos) => topicPrimarySource(list[pos] || item)?.sourceKey || "event",
+    getSourceLabel: (_, pos) => {
+      const src = topicPrimarySource(list[pos] || item);
+      return src ? topicSourceLabel(src) : "热点专题";
+    },
+    getFallbackUrl: (entry) => entry?.url || "",
+    extraMeta: { surface: "event-hub-topic" },
+  });
+};
+
+const openEventNewsItem = (event, item, index) => {
+  openItemMockup({
+    event,
+    item: {
+      ...item,
+      title: localizedNewsTitle(item),
+      desc: item.summary ? localizedNewsSummary(item) : "",
+    },
+    items: filteredNewsItems.value.map((entry) => ({
+      ...entry,
+      title: localizedNewsTitle(entry),
+      desc: entry.summary ? localizedNewsSummary(entry) : "",
+    })),
+    activeIndex: index,
+    getSourceName: () => "event",
+    getSourceLabel: (entry) => entry?.author || copy.value?.officialSite || "Official",
+    getFallbackUrl: (entry) => entry?.url || "",
+    extraMeta: { surface: "event-hub-news" },
+  });
 };
 
 const topicSourceLabel = (source) =>
@@ -3391,61 +3626,60 @@ const loadSchedule = async (force = false) => {
 };
 
 const loadRegionalNews = async (force = false) => {
-  if (eventSlug.value !== 'worlds-2026' || locale.value !== 'zh-CN') {
+  const generation=++regionalReadGeneration,slug=eventSlug.value,language=locale.value;
+  const current=()=>generation===regionalReadGeneration && eventSlug.value===slug && locale.value===language;
+  regionalReadFailure.value='';
+  if (slug !== 'worlds-2026' || language !== 'zh-CN') {
     regionalNewsData.value = null;
     return;
   }
   try {
-    const next=await getEventRegionalNews('worlds-2026',{region:'lpl',locale:locale.value,limit:20,force});
-    if (Array.isArray(next?.items)) regionalNewsData.value=next;
+    const next=await readEventSupplement(
+      ()=>getEventRegionalNews(slug,{region:'lpl',locale:language,limit:20,force}),
+      {isCurrent:current},
+    );
+    if(!current())return;
+    if(Array.isArray(next?.items))regionalNewsData.value=next;
   } catch(error) {
-    // Optional upstream source. Riot's primary official stories remain available.
-    console.warn('Worlds LPL official news unavailable',error?.message||error);
-    if (!regionalNewsData.value) regionalNewsData.value=null;
+    if(!current())return;
+    regionalReadFailure.value=String(error?.code || error?.message || 'regional_news_unavailable');
+    // Optional provider: preserve last valid partial news; do not fabricate items.
+    console.warn('Worlds LPL official news unavailable',regionalReadFailure.value);
   }
 };
 
 const loadBriefs = async (force = false) => {
-  if (
-    (eventSlug.value !== "aichi-nagoya-2026" || locale.value !== "zh-CN") &&
-    eventSlug.value !== "worlds-2026"
-  ) {
+  const generation=++briefReadGeneration,slug=eventSlug.value,language=locale.value;
+  const current=()=>generation===briefReadGeneration && eventSlug.value===slug && locale.value===language;
+  briefReadFailure.value='';
+  if ((slug !== "aichi-nagoya-2026" || language !== "zh-CN") && slug !== "worlds-2026") {
     briefData.value = null;
     newBriefUrls.value = new Set();
     return;
   }
   try {
-    const previousUrls = new Set(
-      (briefData.value?.items || [])
-        .map((item) => String(item?.url || ""))
-        .filter(Boolean),
+    const previousUrls=new Set((briefData.value?.items || []).map(item=>String(item?.url||'')).filter(Boolean));
+    const next=await readEventSupplement(
+      ()=>getEventBriefs(slug,{locale:language,limit:8,force}),
+      {isCurrent:current},
     );
-    const nextBriefData = await getEventBriefs(eventSlug.value, {
-      locale: locale.value,
-      limit: 8,
-      force,
-    });
-    const nextItems = Array.isArray(nextBriefData?.items)
-      ? nextBriefData.items
-      : [];
-    newBriefUrls.value =
-      force && previousUrls.size
-        ? new Set(
-            nextItems
-              .map((item) => String(item?.url || ""))
-              .filter((url) => url && !previousUrls.has(url)),
-          )
-        : new Set();
-    briefData.value = nextBriefData;
-  } catch (error) {
-    console.warn("event brief request failed", error);
-    if (!force || !briefData.value) {
-      briefData.value = null;
-    }
+    if(!current())return;
+    const nextItems=Array.isArray(next?.items)?next.items:[];
+    newBriefUrls.value=force && previousUrls.size
+      ? new Set(nextItems.map(item=>String(item?.url||'')).filter(url=>url&&!previousUrls.has(url)))
+      : new Set();
+    briefData.value=next;
+  } catch(error) {
+    if(!current())return;
+    briefReadFailure.value=String(error?.code || error?.message || 'briefs_unavailable');
+    console.warn('event brief request failed',briefReadFailure.value);
+    if(!force || !briefData.value)briefData.value=null;
   }
 };
 
 const loadDisciplineCatalog = async (force = false) => {
+  // Avoid a full date-range scan when the catalog already matches the active locale.
+  if (disciplineCatalog.value.length && disciplineCatalogLocale.value === locale.value && !force) return;
   const from = String(eventData.value?.startDate || "").slice(0, 10);
   const to = String(eventData.value?.endDate || "").slice(0, 10);
   if (!eventSlug.value || !from || !to) return;
@@ -3458,6 +3692,7 @@ const loadDisciplineCatalog = async (force = false) => {
     });
     if (Array.isArray(catalog) && catalog.length) {
       disciplineCatalog.value = catalog;
+      disciplineCatalogLocale.value = locale.value;
     }
   } catch (error) {
     console.warn("event discipline catalog request failed", error);
@@ -3481,7 +3716,26 @@ const loadAichiArchive = async (force = false) => {
   }
 };
 
+const loadWorldsArchive = async (force = false) => {
+  if (eventSlug.value !== 'worlds-2026') return;
+  const revision = ++worldsArchiveRevision;
+  worldsArchiveLoading.value = true;
+  worldsArchiveError.value = '';
+  try {
+    const data = await getTopicArchive('worlds-2026', { limit: 100, force });
+    if (revision !== worldsArchiveRevision || eventSlug.value !== 'worlds-2026') return;
+    worldsArchiveData.value = data;
+  } catch (error) {
+    if (revision !== worldsArchiveRevision || eventSlug.value !== 'worlds-2026') return;
+    worldsArchiveError.value = 'archive_unavailable';
+    console.warn('verified S16 historic topic unavailable', String(error?.message || 'unavailable'));
+    // Historical evidence is optional: current Topic Feed must stay independent.
+  } finally {
+    if (revision === worldsArchiveRevision) worldsArchiveLoading.value = false;
+  }
+};
 const loadTopic = async (force = false) => {
+  if (eventSlug.value === 'worlds-2026') void loadWorldsArchive(force);
   if (isAichiArchived.value) { topicData.value = null; void loadAichiArchive(force); return; }
   const topicKey = String(eventConfig.value?.topicKey || "").trim();
   topicVisibleCount.value = 8;
@@ -3491,6 +3745,7 @@ const loadTopic = async (force = false) => {
   }
 
   topicLoading.value = true;
+  topicError.value = '';
   try {
     topicData.value = await getTopicFeed(topicKey, {
       limit: 24,
@@ -3503,6 +3758,7 @@ const loadTopic = async (force = false) => {
       includeTopics: true,
     });
   } catch (error) {
+    topicError.value = String(error?.message || 'topic_feed_unavailable');
     console.warn("event topic feed request failed", error);
     if (!topicData.value) {
       topicData.value = {
@@ -3537,11 +3793,9 @@ const applyEventFallback = ({ seedDate = false } = {}) => {
     selectedDate.value =
       data.modules?.schedule?.date || data.today || data.event?.startDate || "";
   }
-  if (
-    !disciplineCatalog.value.length &&
-    Array.isArray(data.modules?.schedule?.disciplines)
-  ) {
+  if (Array.isArray(data.modules?.schedule?.disciplines)) {
     disciplineCatalog.value = data.modules.schedule.disciplines;
+    disciplineCatalogLocale.value = locale.value;
   }
   if (!selectedRangeStart.value || !selectedRangeEnd.value) {
     ensureScheduleRangeDefaults();
@@ -3551,6 +3805,7 @@ const applyEventFallback = ({ seedDate = false } = {}) => {
 
 const loadAll = async (force = false, { preserveView = false } = {}) => {
   if (!eventSlug.value) return;
+  if (force && eventSlug.value === "worlds-2026") worldsBracketRefreshKey.value += 1;
   if (!preserveView) {
     scheduleVisibleCount.value = SCHEDULE_WINDOW_SIZE;
     topicVisibleCount.value = 8;
@@ -3579,16 +3834,16 @@ const loadAll = async (force = false, { preserveView = false } = {}) => {
       selectedDate.value =
         data.modules?.schedule?.date || data.today || eventData.value?.startDate || "";
     }
-    if (
-      !disciplineCatalog.value.length &&
-      Array.isArray(data.modules?.schedule?.disciplines)
-    ) {
-      disciplineCatalog.value = data.modules.schedule.disciplines;
+    const overviewDisciplines = data.modules?.schedule?.disciplines;
+    const hasOverviewDisciplines = Array.isArray(overviewDisciplines) && overviewDisciplines.length > 0;
+    if (Array.isArray(overviewDisciplines)) {
+      disciplineCatalog.value = overviewDisciplines;
+      disciplineCatalogLocale.value = locale.value;
     }
     if (!selectedRangeStart.value || !selectedRangeEnd.value) {
       ensureScheduleRangeDefaults();
     }
-    void loadDisciplineCatalog(force);
+    if (!hasOverviewDisciplines) void loadDisciplineCatalog(force);
     const initialScheduleItems = Array.isArray(data.modules?.schedule?.items)
       ? data.modules.schedule.items.length
       : 0;
@@ -3680,13 +3935,21 @@ watch(eventSlug, () => {
   scheduleData.value = null;
   newsData.value = null;
   topicData.value = null;
+  worldsArchiveRevision += 1;
+  worldsArchiveData.value = null;
+  worldsArchiveLoading.value = false;
+  worldsArchiveError.value = '';
+  topicError.value = '';
   archiveTopicData.value = null;
   archiveTopicError.value = '';
   aichiUpdateFilter.value = 'topic';
   aichiUpdatesVisible.value = 8;
   briefData.value = null;
+  briefReadFailure.value = '';
+  regionalReadFailure.value = '';
   newBriefUrls.value = new Set();
   disciplineCatalog.value = [];
+  disciplineCatalogLocale.value = "";
   scheduleStatusFilter.value = "all";
   scheduleSortDirection.value =
     String(route.query.sort || "") === "desc" ? "desc" : "asc";
@@ -3709,12 +3972,8 @@ watch(eventSlug, () => {
 watch(locale, () => {
   eventTranslationVersion += 1;
   translatedEventText.value = {};
-  void loadBriefs(false);
-  void loadRegionalNews(false);
-  void loadDisciplineCatalog(false);
-  if (overview.value) {
-    void translateVisibleEventText({ includeNews: true });
-  }
+  if (eventSlug.value === "worlds-2026") worldsBracketRefreshKey.value += 1;
+  void loadAll(false, { preserveView: true });
 });
 
 onMounted(() => {
@@ -3743,6 +4002,55 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.medal-edition-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+  margin: 0 0 9px;
+}
+.medal-edition-controls__tabs {
+  display: flex;
+  flex: 1 1 260px;
+  min-width: 0;
+  gap: 4px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.medal-edition-controls__tabs button {
+  min-height: 32px;
+  flex: 0 0 auto;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--event-muted);
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+@media (max-width: 600px) {
+  .medal-edition-controls__tabs button { min-height: 44px; }
+}
+.medal-edition-controls__tabs button:hover,
+.medal-edition-controls__tabs button.is-active {
+  color: var(--n-text-color);
+  border-color: var(--n-border-color);
+  background: var(--n-color-hover, transparent);
+}
+.medal-edition-controls__tabs button:focus-visible,
+.medal-edition-controls__source:focus-visible {
+  outline: 2px solid var(--n-primary-color);
+  outline-offset: 2px;
+}
+.medal-edition-controls__source,
+.medal-edition-controls__context {
+  font-size: 11px;
+  color: var(--event-muted);
+  line-height: 1.4;
+}
+.medal-edition-controls__source { text-underline-offset: 2px; }
 .schedule-fallback-note{font-size:12px;line-height:1.6;color:var(--event-muted);margin:8px 0}
 
 .event-hub {
@@ -10319,6 +10627,8 @@ onBeforeUnmount(() => {
 .worlds-insights__head { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
 .worlds-insights__head h2 { margin: 4px 0 0; font-size: 18px; line-height: 1.3; }
 .worlds-insights__count { padding: 3px 8px; border: 1px solid var(--event-border); border-radius: 7px; color: var(--event-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.worlds-insights__count--breakdown { display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex-shrink:0;font-size:11px;padding:4px 7px; }
+.worlds-insights__count--breakdown strong { color:var(--n-text-color);font-weight:700; }
 .worlds-insights__tabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; padding: 3px; border: 1px solid var(--event-border); border-radius: 9px; background: color-mix(in srgb, var(--event-surface) 92%, var(--n-text-color)); }
 .worlds-insights__tabs button { min-height: 34px; padding: 5px 2px; border: 0; border-radius: 6px; background: transparent; color: var(--event-muted); font-size: 12px; cursor: pointer; }
 .worlds-insights__tabs button.is-active { color: var(--n-text-color); background: var(--event-surface); font-weight: 760; border: 1px solid var(--event-border); }
@@ -10366,6 +10676,29 @@ onBeforeUnmount(() => {
   .event-hub.is-worlds-event .worlds-insights__item { scroll-behavior: auto; }
 }
 
+
+/* S16 hero right-side champion badge (mirrors Worlds 2025 archive focus). */
+.worlds-hero-champion{
+  display:flex;align-items:center;gap:12px;color:#f2ffff;
+  padding:12px 15px;border-radius:12px;
+  border:1px solid rgba(250, 114, 153, 0.45);
+  background:linear-gradient(135deg, rgba(6, 17, 62, 0.78) 0%, rgba(18, 44, 148, 0.58) 100%);
+}
+.worlds-hero-champion__trophy{width:28px;height:36px;fill:none;stroke:#f5cd79;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.worlds-hero-champion>img{display:block;object-fit:contain;flex:none}
+.worlds-hero-champion__identity{min-width:0;display:grid;gap:4px}
+.worlds-hero-champion__identity>span{color:#9fdfff;font-size:11.5px;font-weight:700;white-space:nowrap}
+.worlds-hero-champion__identity>strong{font-size:30px;line-height:1.1;color:#fff4d1;letter-spacing:.02em}
+.worlds-hero-champion__result{display:grid;gap:4px;margin-left:auto;text-align:right}
+.worlds-hero-champion__result>strong{font-size:26px;line-height:1.1;font-variant-numeric:tabular-nums;color:#ffffff;white-space:nowrap}
+.worlds-hero-champion__result>span{display:inline-flex;align-items:center;justify-content:flex-end;gap:5px;font-size:12px;color:#dbeafe;white-space:nowrap}
+.worlds-hero-champion__result img{object-fit:contain;display:block}
+@media(max-width:600px){
+  .worlds-hero-champion{gap:10px;padding:10px 12px}
+  .worlds-hero-champion>img{width:44px;height:44px}
+  .worlds-hero-champion__identity>strong{font-size:26px}
+  .worlds-hero-champion__result>strong{font-size:22px}
+}
 
 /* S16 two-column match-first dashboard: schedule, live/VOD and bracket share the main surface. */
 .event-hub.is-lol-event.is-worlds-event .worlds-workspace {
@@ -10556,4 +10889,13 @@ onBeforeUnmount(() => {
     max-height: 470px;
   }
 }
+/* Today-first Worlds feed; archived evidence is a labelled, in-list fallback. */
+.worlds-insights__archive-gap{margin:8px 0 0;color:var(--event-muted);font-size:11px;line-height:1.65}
+.worlds-insights__history-method{margin-top:5px;border-top:1px solid var(--event-border);padding-top:8px;color:var(--event-muted);font-size:11px;line-height:1.6}
+.worlds-insights__history-method summary{cursor:pointer;color:var(--event-muted)}
+.worlds-insights__history-method p{margin:5px 0}
+/* Official news failure is a partial source state, not a fabricated empty board. */
+.worlds-insights__read-note{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px;border:1px solid var(--event-border);border-radius:7px;color:var(--event-muted);font-size:12px;line-height:1.55}
+.worlds-insights__read-note button{border:1px solid var(--event-border);border-radius:6px;background:transparent;color:var(--n-primary-color);min-height:44px;padding:7px 10px;font:inherit;cursor:pointer}
+.worlds-insights__read-note button:focus-visible{outline:2px solid var(--n-primary-color);outline-offset:2px}
 </style>

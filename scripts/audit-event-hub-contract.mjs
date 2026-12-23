@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import "./audit-worlds-news-identity.mjs";
 import "./audit-worlds-2026-bracket-layout.mjs";
+import "./audit-worlds-riot-bracket-recovery.mjs";
+import "./audit-worlds-swiss-readonly-coverage.mjs";
+import "./audit-worlds-lpl-snapshot.mjs";
+import "./audit-worlds-2026-verified-replays.mjs";
 import { isSameResultsPage } from "../src/utils/eventResults.js";
 import fs from "node:fs";
+import { ASIAN_GAMES_MEDAL_HISTORY } from "../src/data/events/asian-games-medal-history.mjs";
 import path from "node:path";
 
 const root = process.cwd();
@@ -16,18 +21,58 @@ const worldsBracket = read("src/components/Worlds2026Bracket.vue");
 const worldsWatch = read("src/components/Worlds2026Watch.vue");
 const worldsGuide = read("src/components/Worlds2026Guide.vue");
 const eventRanking = read("src/components/EventHotRankList.vue");
+assert.ok(eventHub.includes("worldsBracketRefreshKey"));
+assert.ok(eventHub.includes("disciplineCatalogLocale.value === locale.value"));
+assert.ok(eventHub.includes("if (!hasOverviewDisciplines) void loadDisciplineCatalog(force);"));
+assert.ok(eventHub.includes("void loadAll(false, { preserveView: true });"));
+assert.ok(eventHub.includes("worldsBracketRefreshKey.value += 1;"));
+// Archived Aichi uses its final event date as the navigation anchor; labelling
+// that October 4 date as "Today" on October 19 would mislead users.
+assert.ok(eventHub.includes("{{ isAichiArchived ? aichiArchivedQuickDateCopy.today : copy.today }}"));
+assert.ok(eventHub.includes("{{ isAichiArchived ? aichiArchivedQuickDateCopy.yesterday : copy.yesterday }}"));
+for(const [locale,last,previous] of [
+  ['zh-CN','最后赛日','前一日'],['zh-TW','最後賽日','前一日'],
+  ['en','Final day','Previous day'],['ja','最終日','前日'],
+  ['ko','마지막 날','전날'],
+])assert.ok(eventHub.includes(`'${locale}': {today:'${last}',yesterday:'${previous}'}`)
+    || eventHub.includes(`${locale}: {today:'${last}',yesterday:'${previous}'}`),
+  'archive date shortcuts must have honest labels for '+locale);
+assert.ok(eventHub.includes('const isAichiArchived = computed('));
+
 for (const token of [
   "const worldsUpdateFilter = ref(\"topic\")",
   "const aichiUpdateFilter = ref('topic')",
   "return [{ key: \"topic\", label: topic }, { key: \"official\", label: official }]",
-  "EventHotRankList v-else-if=\"worldsUpdateFilter === 'topic'",
+  "v-else-if=\"worldsUpdateFilter === 'topic' && visibleWorldsUpdates.length\"",
   "EventHotRankList v-else-if=\"aichiUpdateFilter === 'topic'",
   "worldsUpdateFilter === 'official' && visibleWorldsUpdates.length",
   "aichiUpdateFilter === 'official' && visibleAichiUpdates.length",
 ]) assert.ok(eventHub.includes(token),"Event right column hot-first ranking + official timeline contract missing: "+token);
+assert.ok(!eventHub.includes("worlds-insights__source-context") &&
+  !eventHub.includes("worldsArchiveCoverageLimited") &&
+  !eventHub.includes("平台热议原文，非官方赛果") &&
+  !eventHub.includes("历史记录目前仅覆盖部分平台"),
+  "Worlds hot board must not show implementation caveats in the reader interface");
+assert.ok(eventHub.includes("(worldsUpdateFilter === 'official' && loading && !newsData && !briefData && !visibleWorldsUpdates.length)"),
+  "Worlds official news must render curated fallback while independent async feeds load");
+assert.ok(!eventHub.includes('v-if="loading && !newsData && !briefData" class="panel-loading"'),
+  "Do not suppress a nonempty official news list behind unrelated loading skeleton");
 for (const token of ["event-hot-ranking__card","event-hot-ranking__place","scoreMethod","normalizedHelp","rel=\"nofollow noopener noreferrer\""]) {
   assert.ok(eventRanking.includes(token),"Shared event hot ranking card contract missing: "+token);
 }
+// A corroborating Douyin ranking must be visible on touch screens; hiding the
+// original headline in a hover title made a legitimate aggregated S16 event look missing.
+for (const token of [
+  "event-hot-ranking__evidence", "linkedEvidence(item)", "source.title",
+  "source.sourceKey", "source.url", "Number(right.sourceKey === 'douyin')",
+]) assert.ok(eventRanking.includes(token),"Worlds source evidence must be visible without hover: "+token);
+assert.ok(eventRanking.includes("item.sourceCount > 1"),
+  "show per-source supporting titles only on genuinely cross-platform events");
+assert.ok(eventRanking.includes("['http:', 'https:']"),
+  "corroborating source links must be limited to valid HTTP(S) URLs");
+assert.ok(eventHub.includes("evidenceSources: item.sources || []") || eventHub.includes("evidenceSources: item.sources || []"),
+  "Worlds hot rank list must retain unmodified Topic Feed source evidence");
+
 
 for (const token of [
   "worlds-main-tabs", "worlds-bracket-panel",
@@ -46,14 +91,41 @@ for (const token of [
 for (const token of [
   "https://live.bilibili.com/6", "https://www.huya.com/lpl",
   "worlds-watch-menu", "copy.more", "hovered = true",
-  "在线观赛", "更多观赛平台", "https://www.bilibili.com/match/game?gid=2",
+  "在线观赛", "更多观赛平台", "https://www.bilibili.com/opus/1255739409650679809",
 ]) assert.ok(worldsWatch.includes(token), "Worlds banner watch-menu contract missing: " + token);
-for (const token of ["playInTeams", "seedUnknown", "Worlds2026Primer", "localizedStageDate", "localizedStageVenue", "worlds-guide"]) assert.ok(worldsGuide.includes(token), "Worlds guide missing " + token);
+for (const token of ["worlds2026GuideTeamStatus", "guideStatusText", "playinAdvanced", "playinEliminated", "seedUnknown", "Worlds2026Primer", "localizedStageDate", "localizedStageVenue", "worlds-guide"]) assert.ok(worldsGuide.includes(token), "Worlds guide missing " + token);
 for (const token of [
   "https://lolesports.com/en-US/tournament/115660540725177488/overview",
   "https://lolesports.com/en-US/schedule?leagues=worlds",
-  "https://lpl.qq.com/", "children:[", "Worlds2026Watch",
+  "https://lpl.qq.com/web202301/event.html?gameId=246&tabId=main",
+  "https://lpl.qq.com/web202301/event.html?gameId=246&tabId=progress",
+  "https://lpl.qq.com/web202301/event.html?gameId=246&tabId=schedule",
+  "children:[", "Worlds2026Watch",
 ]) assert.ok(eventHub.includes(token), "Worlds grouped banner sources missing: " + token);
+// Only dedicated, currently verified resources qualify. LPL 246 is the
+// official S16 event; a generic Huya video listing is explicitly a fallback,
+// and its superficially HTTP-200 /video.html path is a branded 404 page.
+for (const tab of ['main','progress','schedule']) {
+  const url='https://lpl.qq.com/web202301/event.html?gameId=246&tabId='+tab;
+  assert.equal(eventHub.split(url).length-1,tab==='main'?2:1,
+    'LPL S16 '+tab+' appears as the canonical parent/child or one distinct resource');
+}
+assert.ok(worldsWatch.includes('https://www.huya.com/video/u/1346609715'),'verified Huya esports account video list');
+assert.ok(!worldsWatch.includes('1346609715/video.html'),'must never include Huya branded-404 path');
+assert.ok(worldsWatch.includes('2026全球总决赛官方日期、赛制与观赛说明 · 非逐场回放'),
+  'the verified Worlds-specific Bilibili guide must not promise match data or direct VODs');
+assert.ok(worldsWatch.includes("'bili-worlds-guide'"),
+  'Bilibili channel must use verified event-specific navigation identity');
+assert.ok(!worldsWatch.includes('https://www.bilibili.com/match/game?gid=2'),
+  'generic Bilibili LoL gid=2 can show Demacia Cup, not an authenticated S16 season');
+assert.ok(worldsWatch.includes("https://live.bilibili.com/6"),
+  'retain the independent public LoL live broadcast link');
+assert.ok(worldsBracket.includes('verifiedWorlds2026BilibiliReplay(match)'),
+  'only strictly verified per-match Riot + LPL + Bilibili VODs may appear in bracket');
+assert.ok(worldsWatch.includes('按场次找回放'),
+  'Huya replay list is navigation, not evidence of an already archived S16 match');
+assert.ok(!eventHub.includes('https://lpl.qq.com/\',label:'),
+  'generic LPL homepage must not replace the specific gameId 246 event');
 assert.ok(!eventHub.includes("class=\"worlds-insights__links\""), "Worlds insights must not repeat banner sources");
 assert.ok(!worldsBracket.includes('<div class="wb-head">'),"Bracket no longer repeats the hero heading");
 assert.ok(!worldsGuide.includes('class="wg-kicker"'),"Guide no longer repeats the hero heading");
@@ -86,6 +158,10 @@ for (const token of [
 
 const worldsVisualAssets = [
   "public/assets/worlds-2026/summoners-rift-map.png",
+  "public/assets/worlds-2026/blg-championship-hero-desktop.webp",
+  "public/assets/worlds-2026/blg-championship-hero-mobile.webp",
+  "public/assets/worlds-2026/blg-championship-hero.webp",
+  "public/assets/worlds-2026/blg-logo.png",
 ];
 const worldsVisualSource = read("public/assets/worlds-2026/SOURCE.md");
 for (const asset of worldsVisualAssets) {
@@ -261,9 +337,9 @@ for (const token of [
   'pendingLabel: "席位待定"',
   'seedLabel: "赛区种子"',
   'seedPendingLabel: "种子待定"',
-  'worldsSeedPendingNote: "入围赛 10/10 已抽签；LOS 为 CBLOL 一号种子，FUR 为二号种子；瑞士轮首轮抽签待举行"',
-  'noScheduleTitle: "完整赛程数据待同步"',
-  "完整赛程接口仍待同步 LoL Esports 赛事数据",
+  'worldsSeedPendingNote: "入围赛于 10/18 结束，瑞士轮首轮对阵已公布，10/23 开赛；具体场次以 LoL Esports 为准"',
+  'noScheduleTitle: "当前日期暂无已确认比赛"',
+  "请切换到有比赛的日期查看官方赛程",
   'stageTitle: "赛制、阶段与场馆"',
   'newsTitle: "Worlds 官方动态"',
   'stageLabels: { "play-in": "入围赛", swiss: "瑞士轮", knockout: "淘汰赛", final: "总决赛" }',
@@ -831,7 +907,42 @@ assert.ok(watchLinks.includes('platform.fallback ? "list" : "replay"'));
 assert.equal(watchLinks.includes("event-watch-links__label"), false);
 
 const lolHero=read("src/components/LolEventHero.vue");
-for(const token of ["<h1>{{ title }}</h1>","LolSeriesNavigation","lol-event-hero__watermark",'--hero-watermark-opacity:.065','--hero-watermark-opacity:.055','lol-event-hero__identity-art','lol-champions-portrait-v1-640.webp','lol-champions-portrait-v1-960.webp','--hero-accent:#29329e','z-index:3','@media(max-width:820px)','/assets/lol-series/lol-champions-hero-v2-1920.webp','/assets/lol-series/lol-champions-compact-v1-1280.webp','/assets/lol-series/lol-champions-compact-v1-640.webp'])assert.ok(lolHero.includes(token),token);
+for(const token of ["<h1>{{ title }}</h1>","LolSeriesNavigation","lol-event-hero__watermark",'--hero-watermark-opacity:.065','--hero-watermark-opacity:.055','lol-event-hero__identity-art','lol-champions-portrait-v1-640.webp','lol-champions-portrait-v1-960.webp','--hero-accent:#29329e','z-index:3','@media(max-width:820px)','/assets/lol-series/lol-champions-hero-v2-1920.webp','/assets/lol-series/lol-champions-compact-v1-1280.webp','/assets/lol-series/lol-champions-compact-v1-640.webp','/assets/worlds-2026/blg-championship-hero-desktop.webp','/assets/worlds-2026/blg-championship-hero-mobile.webp','/assets/worlds-2026/blg-logo.png','--blg-hero-underlay'])assert.ok(lolHero.includes(token),token);
+assert.ok(!lolHero.includes('lol-event-hero__champion-headline'),'Hero must not duplicate the full gauntlet banner card on the left side');
+assert.ok(eventHub.includes('worlds-hero-champion') && eventHub.includes('/assets/worlds-2026/blg-logo.png'),'Hero right focus slot must display the BLG Champion emblem matching Worlds 2025');
+for(const token of ['wb-champion-banner','wb-champion-banner__crest','/assets/worlds-2026/blg-logo.png','BLG 2–0 HLE','BLG 3–0 DK','BLG 3–1 T1','BLG 3–1 GEN','Bin · Xun · Knight (FMVP) · Viper · ON · Flandre','traceBlgKnockout'])assert.ok(worldsBracket.includes(token),token);
+assert.ok(worldsGuide.includes('wg-podium') && worldsGuide.includes('/assets/worlds-2026/blg-logo.png'), 'Worlds guide must display S16 final championship podium and local BLG logo');
 assert.doesNotMatch(lolHero,/<h1>[^<]*<img/);
 assert.ok(eventHub.includes('data.status !== "completed"'));
 assert.ok(eventConfig.includes('logo: "/assets/lol-series/worlds-official.png"'));
+
+for (const [index, edition] of ASIAN_GAMES_MEDAL_HISTORY.entries()) {
+  assert.equal(edition.standings.length, 10, "historical table is explicitly a top-ten excerpt");
+  assert.equal(edition.standings[0].noc, "CHN", "OCA final first-place NOC");
+  assert.ok(edition.sourceUrl.startsWith("https://oca.asia/games/"), "archive must link to canonical OCA source");
+  assert.equal(new Set(edition.standings.map((row) => row.noc)).size, 10, "historical NOC identity unique");
+  for (const [rank, row] of edition.standings.entries()) {
+    assert.equal(row.rank, rank + 1, "official medal rank order preserved");
+    assert.equal(row.total, row.gold + row.silver + row.bronze, "historical total must be calculated from final podium counts");
+    assert.ok(row.name && row.name !== row.noc, "non-zh-CN interfaces must never regress to bare NOC codes");
+    if (rank > 0) {
+      const prev = edition.standings[rank - 1];
+      assert.ok(
+        prev.gold > row.gold || (prev.gold === row.gold && (prev.silver > row.silver ||
+          (prev.silver === row.silver && prev.bronze >= row.bronze))),
+        "final top ten must follow official gold / silver / bronze priority",
+      );
+    }
+  }
+  assert.ok(edition.labels.en && edition.labels["zh-CN"] && edition.labels["zh-TW"], "past edition must be named in all primary locales");
+}
+assert.deepEqual(ASIAN_GAMES_MEDAL_HISTORY.map((edition) => edition.editionYear), [2022, 2018, 2014]);
+assert.deepEqual(ASIAN_GAMES_MEDAL_HISTORY.map((edition) => edition.standings[0].gold), [201, 132, 151],
+  "historical OCA FINAL medal totals must not be replaced by mid-games snapshots");
+assert.equal(ASIAN_GAMES_MEDAL_HISTORY[0].heldYear, 2023, "Hangzhou 2022 was held in 2023");
+assert.ok(eventHub.includes('historicalMedalEdition.value.standings'), "Event Hub must render historical standings through shared medal table");
+assert.ok(eventHub.includes('selectedMedalEdition = edition.id'), "edition choices must switch in place");
+assert.ok(eventHub.includes("historicalMedalEdition.sourceUrl"), "historical shortlist must link to complete OCA table");
+assert.ok(eventHub.includes("medalTableData.value?.standings"), "medal search must work for current and archived editions");
+assert.ok(eventHub.includes("medalData.value);"), "current 2026 results must still come from the live Event Overview API");
+console.log("[event-hub-history] OCA official final top-ten snapshots, edition switch and live API isolation verified");

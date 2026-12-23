@@ -24,6 +24,8 @@ const HEAT_LABELS = new Set([
   "인기도",
 ]);
 
+export const isHeatDisplayLabel = (value) => HEAT_LABELS.has(String(value || "").trim().toLowerCase());
+
 const normalizeLocale = (locale = "zh-CN") => {
   const value = String(locale || "").toLowerCase();
   if (value.startsWith("zh-tw")) return "zh-TW";
@@ -47,6 +49,13 @@ const buildMetric = (key, numeric, labels, locale, isPrimary = false) => ({
   isPrimary,
 });
 
+export const buildRankingHeatMetric = (value, locale = "zh-CN") => {
+  const numeric = normalizeMetric(value);
+  if (numeric === null) return null;
+  const normalized = normalizeLocale(locale);
+  return buildMetric("hot", numeric, LABELS[normalized], normalized, true);
+};
+
 const buildDisplayMetric = (metric = {}, locale = "zh-CN", isPrimary = false) => {
   const numeric = normalizeMetric(metric?.value);
   if (numeric === null) return null;
@@ -67,11 +76,35 @@ export const getRankingPrimaryMetricKey = (variant = "") => {
   return PRIMARY_METRIC_PREFIXES.find(([prefix]) => normalized.startsWith(prefix))?.[1] || "hot";
 };
 
-export const getRankingItemTimestamp = (item = {}, updateTime = "") =>
-  item?.timestamp ||
-  Date.parse(item?.publishedAt || "") ||
-  Date.parse(updateTime || "") ||
-  Date.now();
+// Legacy adapters may choose the current clock as their fallback. Trends
+// Display snapshots instead request strict mode: a gateway read does not prove
+// a source refreshed, and unknown source timestamps must remain unknown.
+// Public providers overload "timestamp": Toutiao sends a 19-digit opaque
+// item identifier, Baidu uses zero, while others use Unix seconds/millis.
+// Neither opaque IDs nor a future clock may masquerade as publication time.
+const MIN_RANKING_EPOCH_MS = Date.UTC(2000, 0, 1);
+const MAX_RANKING_FUTURE_SKEW_MS = 5 * 60_000;
+const plausibleRankingTimestamp = (value) => {
+  if (value === null || value === undefined || value === "") return null;
+  let ms = null;
+  if (typeof value === "string" &&
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)) {
+    ms = Date.parse(value);
+  } else if (typeof value === "number" ||
+             (typeof value === "string" && /^\d{9,13}$/.test(value.trim()))) {
+    const numeric = Number(value);
+    if (!Number.isSafeInteger(numeric)) return null;
+    ms = numeric < 100_000_000_000 ? numeric * 1000 : numeric;
+  }
+  return Number.isFinite(ms) &&
+    ms >= MIN_RANKING_EPOCH_MS &&
+    ms <= Date.now() + MAX_RANKING_FUTURE_SKEW_MS ? ms : null;
+};
+export const getRankingItemTimestamp = (item = {}, updateTime = "", { fallbackToNow = true } = {}) =>
+  plausibleRankingTimestamp(item?.timestamp) ??
+  (Date.parse(item?.publishedAt || "") ||
+   Date.parse(updateTime || "") ||
+   (fallbackToNow ? Date.now() : null));
 export const formatRankingPublishedAt = (value, locale = "zh-CN") => {
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !calendarPublicationDate(value)) return "";
   if (!value) return "";

@@ -20,6 +20,13 @@ const expected = {
 };
 
 const html = fs.readFileSync(path.join(__dirname, "..", "dist", "index.html"), "utf8");
+// The production HTML must remain useful while the critical Vue entrypoint
+// downloads. A blank #app is a real failure mode observed on slow networks.
+assert.match(html, /<div id="app">\s*<div class="dailyhot-boot-pending" role="status" aria-live="polite">/);
+assert.match(html, /正在打开页面/);
+assert.match(html, /html\[data-dailyhot-theme="dark"\] \.dailyhot-boot-pending/);
+assert.match(html, /<script data-cfasync="false">\s*\(\(\) => \{\s*const resolveInitialTheme/);
+assert.match(html, /<script data-cfasync="false" type="module" crossorigin src="[^"]+">/);
 const text = (pattern, label) => {
   const match = html.match(pattern);
   assert.ok(match, `${label} is missing`);
@@ -111,8 +118,8 @@ assert.match(
 );
 assert.match(
   contextToolbarSource,
-  /\["category", "list"\]\.includes\(routeKind\.value\)/,
-  "context toolbar remains on category and ranking routes but does not occupy topic pages",
+  /\["category", "list", "topic", "quota-radar", "gta6"\]\.includes\(routeKind\.value\)/,
+  "context toolbar shares navigation across category, ranking, topic, quota radar and gta6 routes",
 );
 assert.match(
   contextToolbarSource,

@@ -87,7 +87,13 @@ async function main() {
   const storePath = path.resolve(process.cwd(), "src/store/index.js");
   const subtypePath = path.resolve(process.cwd(), "src/utils/sourceSubtypes.js");
   const taxonomyPath = path.resolve(process.cwd(), "src/config/taxonomy-v3.js");
-  const { SUPPORTED_LOCALES, BUILTIN_CATEGORIES, EVENT_HUB_METADATA = [] } = await import(metadataPath);
+  const {
+    SUPPORTED_LOCALES,
+    BUILTIN_CATEGORIES,
+    EVENT_HUB_METADATA = [],
+    AI_QUOTA_VENDOR_METADATA = {},
+    GTA6_SUBROUTE_METADATA = {},
+  } = await import(metadataPath);
   const storeSource = fs.readFileSync(storePath, "utf8");
   const subtypeSource = fs.readFileSync(subtypePath, "utf8");
   const taxonomySource = fs.readFileSync(taxonomyPath, "utf8");
@@ -173,6 +179,27 @@ async function main() {
   };
 
   addLocalizedRouteGroup("/", { changefreq: "hourly", priority: "1.0" });
+  addLocalizedRouteGroup("/about", { changefreq: "weekly", priority: "0.8" });
+  addLocalizedRouteGroup("/ai-quota-radar", {
+    changefreq: "hourly",
+    priority: "0.9",
+  });
+  Object.keys(AI_QUOTA_VENDOR_METADATA || {}).forEach((vendorSlug) => {
+    addLocalizedRouteGroup(`/ai-quota-radar/${vendorSlug}`, {
+      changefreq: "hourly",
+      priority: "0.9",
+    });
+  });
+  addLocalizedRouteGroup("/gta6", {
+    changefreq: "hourly",
+    priority: "0.9",
+  });
+  Object.keys(GTA6_SUBROUTE_METADATA || {}).forEach((sectionSlug) => {
+    addLocalizedRouteGroup(`/gta6/${sectionSlug}`, {
+      changefreq: "hourly",
+      priority: "0.9",
+    });
+  });
   categorySlugs.forEach((slug) => {
     addLocalizedRouteGroup(`/category/${slug}`, {
       changefreq: "hourly",

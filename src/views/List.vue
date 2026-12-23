@@ -47,7 +47,10 @@
                 <n-text v-if="listData.total" :depth="3" class="total">
                   {{ t("list.totalSummary", { total: listData.total }) }}
                 </n-text>
-                <n-text :depth="3" class="time" v-html="updateTime" />
+                <n-text :depth="3" class="time">
+                  <span v-html="updateTime"></span>
+                  <span v-if="xhsHardStale"> · {{ xhsHardStaleText }}</span>
+                </n-text>
                 <GlobalIndexControls
                   v-if="isIndexOverviewSource && listData.data?.length"
                   class="index-controls"
@@ -95,13 +98,14 @@
               v-else-if="isIndexOverviewSource"
               :items="orderedListItems"
               :link-target="linkTarget"
+              @item-click="(item, index, event) => handleListItemClick(item, index, event, { unpaginated: true })"
             />
             <MarketQuoteTable
               v-else-if="isProfessionalMarketSource"
               :items="currentPageItems"
               :link-target="linkTarget"
               :aria-label="listHeaderTitle"
-              @item-click="trackMarketTableItemClick"
+              @item-click="handleListItemClick"
             />
             <n-list v-else hoverable style="width: 100%">
               <n-list-item
@@ -133,41 +137,30 @@
                 </template>
                 <n-a
                   class="text"
-                  :href="getItemLink(item)"
+                  :href="getItemLink(item) || undefined"
                   :target="linkTarget"
                   rel="noopener noreferrer nofollow"
                   :title="getItemHoverTitle(item)"
-                  @click="
-                    trackEvent({
-                      event: 'rank_item_click',
-                      source: listType,
-                      subtype: listSubType,
-                      category: store.activeCategory,
-                      href: getItemLink(item),
-                      meta: {
-                        itemId: item.id,
-                        itemTitle: item.title,
-                        rankIndex:
-                          item.contextRank ||
-                          index + 1 + (pageNumber - 1) * 20,
-                      },
-                    })
-                  "
+                  @click="handleListItemClick(item, index, $event)"
                 >
                   <div class="content">
                     <div class="copy">
                       <div class="title-row">
                         <n-text
                           class="title"
-                          :class="{
-                            'no-auto-translate': item.hasReadableTranslation,
-                            notranslate: item.hasReadableTranslation,
-                          }"
+                          :class="[
+                            {
+                              'no-auto-translate': item.hasReadableTranslation,
+                              notranslate: item.hasReadableTranslation,
+                            },
+                            aiQuotaResetTitleClasses(item),
+                          ]"
                           :translate="
                             item.hasReadableTranslation ? 'no' : undefined
                           "
                           v-html="item.displayTitle"
                         />
+                        <AiResetStatusBadge v-if="aiQuotaResetNotice(item)" :status="aiQuotaResetStatus(item)" :vendor="aiQuotaVendor(item)" :locale="locale" />
                         <span v-if="item.marketQuote" class="market-quote-code">
                           {{ item.marketQuote.code }}
                         </span>
@@ -284,26 +277,31 @@
 </template>
 
 <script setup>
+import { defineAsyncComponent } from "vue";
 import { mainStore } from "@/store";
 import {
   getSourceCategoryIds,
   sourceBelongsToCategory,
 } from "@/utils/categoryTree";
+import { sourceMatchesCategoryScope } from "@/utils/categoryVariantScope";
 import { useRankingReaderContext } from "@/composables/useRankingReaderContext";
 import RankingTimeFilter from "@/components/RankingTimeFilter.vue";
 import SubtypeBar from "@/components/SubtypeBar.vue";
 import { useI18n } from "vue-i18n";
 import { formatTime } from "@/utils/getTime";
+import { isXhsPgyHardStale, xhsPgyStaleLabel } from "@/utils/xhsPgyFreshness.mjs";
 import { getSharedRanking } from "@/utils/rankingCollection";
 import { COVER_REFERRER_POLICY, getCoverDisplaySrc } from "@/utils/imageProxy";
 import { DATA_REFRESH_EVENT } from "@/utils/dataRefresh";
-import GlobalIndexControls from "@/components/GlobalIndexControls.vue";
 import GlobalIndexTable from "@/components/GlobalIndexTable.vue";
 import MarketQuoteTable from "@/components/MarketQuoteTable.vue";
 import MarketListSortControl from "@/components/MarketListSortControl.vue";
 import MarketRankDirectionControl from "@/components/MarketRankDirectionControl.vue";
 import CategoryStream from "@/components/CategoryStream.vue";
+import { preloadTrendsSourceCatalog } from "@/api/trendsCatalog";
 import AiSocialEventSources from "@/components/AiSocialEventSources.vue";
+import AiResetStatusBadge from "@/components/AiResetStatusBadge.vue";
+import {aiQuotaResetNotice,aiQuotaResetStatus,aiQuotaResetTitleClasses,aiQuotaVendor} from "@/utils/aiQuotaReset.mjs";
 import PageWidthMenu from "@/components/PageWidthMenu.vue";
 import {
   buildSourceSubtypeParams,
@@ -314,7 +312,7 @@ import {
   readSourceSubtype,
   resolveSourceSubtype,
 } from "@/utils/sourceSubtypes";
-import { getSourceLogo, getSourceLogoFallback } from "@/utils/sourceLogos";
+import { getSourceLogo, applySourceLogoFallbackOnce } from "@/utils/sourceLogos";
 import { useTrendsCatalogRevision } from "@/composables/useTrendsCatalogRevision";
 import { getRankingItemMeta } from "@/utils/rankingItemMeta";
 import { Fire } from "@icon-park/vue-next";
@@ -339,6 +337,12 @@ import {
   saveMarketRankDirection,
 } from "@/utils/marketListSort";
 import { trackEvent } from "@/utils/track";
+import { useSourceMockupPreview } from "@/composables/useSourceMockupPreview";
+import {
+  buildSourceMockupSession,
+  isSourceMockupEligible,
+  resolveSourceFallbackItemUrl,
+} from "@/utils/weiboMobilePreview.mjs";
 import {
   getSourceDisplayLabel as getLocalizedSourceDisplayLabel,
   getSourceSubtitleLabel,
@@ -351,7 +355,9 @@ import {
   shouldUseReadableTitleTranslation,
 } from "@/utils/readableTitles";
 
+const GlobalIndexControls = defineAsyncComponent(() => import("@/components/GlobalIndexControls.vue"));
 const { route, router, isQuickPreview } = useRankingReaderContext();
+const sourceMockupPreview = useSourceMockupPreview();
 const changePreviewSubtype = value => router.replace({ path: buildRankPath(getLocaleFromRoute(route), listType.value, value), query:route.query.scope ? { scope:route.query.scope } : {} });
 const store = mainStore();
 const { locale, t } = useI18n({ useScope: "global" });
@@ -373,15 +379,17 @@ const API_LOCALIZED_SOURCE_NAMES = new Set([
 const shouldReloadForLocaleChange = (name = "") =>
   API_LOCALIZED_SOURCE_NAMES.has(name);
 
+const subtypeCatalogRevision = useTrendsCatalogRevision();
 const updateTime = ref(null);
 const availableNews = computed(() => {
+  subtypeCatalogRevision.value;
   const categoryOn = store.categoryEnabled;
   const currentCat = store.activeCategory;
   return store.newsArr
     .filter((item) => item.show)
     .filter((item) =>
       categoryOn && currentCat !== "全部"
-        ? sourceBelongsToCategory(item, currentCat, store.categories)
+        ? sourceMatchesCategoryScope(item, currentCat, store.categories)
         : true,
     )
     .sort((a, b) => a.order - b.order);
@@ -396,6 +404,12 @@ const readerActive = ref(true);
 const isReadingRoute = () => readerActive.value && ["list", "list-locale", "list-legacy"].includes(String(route.name || ""));
 const listType = ref(resolveRouteType(router.currentRoute.value));
 const listSubType = ref(null);
+const xhsHardStale = computed(() => {
+  store.timeData;
+  return isXhsPgyHardStale(listType.value, listSubType.value,
+    listData.value?.updateTime, Date.now());
+});
+const xhsHardStaleText = computed(() => xhsPgyStaleLabel(locale.value));
 const pageNumber = ref(
   router.currentRoute.value.query.page
     ? Number(router.currentRoute.value.query.page)
@@ -625,9 +639,8 @@ const syncReadableTitleDom = (items = []) => {
   });
 };
 const handleLogoError = (event) => {
-  event.target.src = getSourceLogoFallback();
+  applySourceLogoFallbackOnce(event);
 };
-const subtypeCatalogRevision = useTrendsCatalogRevision();
 const subtypeGroups = computed(() => {
   subtypeCatalogRevision.value;
   return localizeSubtypeGroups(
@@ -686,7 +699,7 @@ const applyListFailureResult = (item, result = {}) => {
     title: item?.label || result.title || listType.value,
     subtitle: result.message || result.title || t("list.loadFailedMessage"),
     total: 0,
-    updateTime: new Date().toISOString(),
+    updateTime: null,
     data: [],
   });
 };
@@ -713,7 +726,7 @@ const getHotListsData = async (name, isNew = false) => {
       subtitle: t("list.prerenderSubtitle"),
       data: [],
     };
-    updateTime.value = formatTime(new Date().toISOString(), locale.value);
+    updateTime.value = null;
     return;
   }
   const item =
@@ -828,25 +841,60 @@ const updateIsDesktop = () => {
 };
 
 const getItemLink = (data) => {
-  if (!data?.url && !data?.mobileUrl) return "";
+  if (!data?.url && !data?.mobileUrl) {
+    return resolveSourceFallbackItemUrl(data, listType.value);
+  }
   if (!data?.url) return data.mobileUrl;
   if (!data?.mobileUrl) return data.url;
   return isDesktop.value ? data.url : data.mobileUrl;
 };
 
-const trackMarketTableItemClick = (item, index) =>
+const handleListItemClick = (item, index, event, { unpaginated = false } = {}) => {
+  const pageOffset = unpaginated ? 0 : (pageNumber.value - 1) * 20;
+  const rankIndex = item?.contextRank || index + 1 + pageOffset;
+  const href = getItemLink(item);
+  if (!href) {
+    event?.preventDefault?.();
+    return;
+  }
+  const useMockup = Boolean(
+    sourceMockupPreview &&
+      isSourceMockupEligible({
+        enabled: store.mobileMockupPreview === true,
+        sourceName: listType.value,
+        desktop: isDesktop.value,
+        event,
+        item,
+        fallbackUrl: href,
+      }),
+  );
   trackEvent({
     event: "rank_item_click",
     source: listType.value,
     subtype: listSubType.value,
     category: store.activeCategory,
-    href: getItemLink(item),
+    href,
     meta: {
       itemId: item?.id,
       itemTitle: item?.title,
-      rankIndex: index + 1,
+      rankIndex,
+      ...(useMockup ? { openMode: "mobile-mockup" } : {}),
     },
   });
+  if (!useMockup) return;
+  event?.preventDefault?.();
+  sourceMockupPreview.open(
+    buildSourceMockupSession({
+      items: orderedListItems.value.length ? orderedListItems.value : [item],
+      activeIndex: Math.max(0, pageOffset + index),
+      sourceName: listType.value,
+      sourceLabel: listHeaderTitle.value,
+      getRank: (entry, idx) => entry?.contextRank || idx + 1,
+      getFallbackUrl: (entry) => getItemLink(entry),
+    }),
+    event?.currentTarget,
+  );
+};
 
 const changeType = (type, replace = false) => {
   if (!type) return;
@@ -861,11 +909,20 @@ const changeType = (type, replace = false) => {
   });
 };
 
-const ensureRouteSourceExists = () => {
-  const knownSource = store.newsArr.find(
-    (item) => item.name === listType.value,
-  );
-  if (knownSource) return true;
+const ensureRouteSourceExists = async () => {
+  const requestedSource = listType.value;
+  if (store.newsArr.some((item) => item.name === requestedSource)) return true;
+  // A Display-only source may be absent while the cached Catalog is being
+  // revalidated. Never redirect its direct link to an unrelated source just
+  // because an older local Catalog briefly removed it from newsArr.
+  if (requestedSource === "xiaohongshu" &&
+      store.defaultNewsArr.some((item) => item.name === requestedSource)) {
+    await preloadTrendsSourceCatalog({ waitForRevalidation: true });
+    store.checkNewsUpdate();
+    if (!isReadingRoute() || listType.value !== requestedSource ||
+        resolveRouteType(router.currentRoute.value) !== requestedSource) return false;
+    if (store.newsArr.some((item) => item.name === requestedSource)) return true;
+  }
   const fallbackSource = availableNews.value[0];
   if (!fallbackSource) return false;
   changeType(fallbackSource.name, true);
@@ -995,7 +1052,7 @@ watch(
     // navigation/aggregates must not redirect the page behind an open settings
     // modal. Only fall back when the source no longer exists at all.
     if (!knownSource) {
-      ensureRouteSourceExists();
+      void ensureRouteSourceExists();
       return;
     }
     if ((visibleSource || knownSource) && !listData.value) {
@@ -1018,15 +1075,15 @@ watch(
   { deep: true },
 );
 
-onMounted(() => {
+onMounted(async () => {
   updateIsDesktop();
   if (isClient) {
     window.addEventListener("resize", updateIsDesktop);
     window.addEventListener(DATA_REFRESH_EVENT, handleDataRefresh);
   }
   listSubType.value = resolveSubType(router.currentRoute.value);
-  if (!ensureRouteSourceExists()) return;
-  getHotListsData(listType.value);
+  if (!(await ensureRouteSourceExists())) return;
+  if (isReadingRoute()) getHotListsData(listType.value);
 });
 
 onActivated(() => {
@@ -1187,18 +1244,17 @@ onBeforeUnmount(() => {
         &.one,
         &.two,
         &.three {
-          background-color: var(--n-border-color);
-          font-size: 14px;
-          font-weight: 820;
+          color: #fff;
+          font-weight: 700;
         }
         &.one {
-          color: #ea444d;
+          background-color: #ea444d;
         }
         &.two {
-          color: #ed702d;
+          background-color: #ed702d;
         }
         &.three {
-          color: #eead3f;
+          background-color: #eead3f;
         }
       }
       .text {
@@ -1231,6 +1287,31 @@ onBeforeUnmount(() => {
             margin-bottom: 4px;
             text-overflow: ellipsis;
             white-space: nowrap;
+          }
+          .title.is-quota-reset {
+            --n-text-color: var(--ai-vendor-openai-ink);
+            color: var(--ai-vendor-openai-ink);
+            font-weight: 600;
+            &.is-vendor-antigravity {
+              --n-text-color: transparent;
+              background-image: var(--ai-vendor-antigravity-text-gradient);
+              -webkit-background-clip: text;
+              background-clip: text;
+              color: transparent;
+              -webkit-text-fill-color: transparent;
+            }
+            &.is-vendor-openai {
+              --n-text-color: var(--ai-vendor-openai-ink);
+              color: var(--ai-vendor-openai-ink);
+            }
+            &.is-vendor-claude {
+              --n-text-color: var(--ai-vendor-claude-ink);
+              color: var(--ai-vendor-claude-ink);
+            }
+            &.is-vendor-grok {
+              --n-text-color: var(--ai-vendor-grok-ink);
+              color: var(--ai-vendor-grok-ink);
+            }
           }
           .title-row .title {
             min-width: 0;

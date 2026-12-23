@@ -67,12 +67,13 @@
         :aria-label="copy.feedTitle"
         @select="selectFeaturedLane"
       >
-        <template #item="{ item }">
+        <template #item="{ lane, item, index }">
           <a
             class="deal-lane-item"
             :href="item.url"
             target="_blank"
             rel="noopener noreferrer"
+            @click="openDealItem($event, item, lane?.items || [item], index, 'deal_lane')"
           >
             <img
               :src="item.cover || getSourceLogo(primarySource(item))"
@@ -111,6 +112,7 @@
             target="_blank"
             rel="noopener noreferrer"
             tabindex="-1"
+            @click="openDealItem($event, item, pagedData, index, 'deal_cover')"
           >
             <img
               :src="item.cover || getSourceLogo(primarySource(item))"
@@ -136,6 +138,7 @@
               :href="item.url"
               target="_blank"
               rel="noopener noreferrer"
+              @click="openDealItem($event, item, pagedData, index, 'deal_title')"
               ><h3>{{ item.title }}</h3></a
             >
             <div class="deal-meta">
@@ -165,6 +168,7 @@
             :href="item.url"
             target="_blank"
             rel="noopener noreferrer"
+            @click="openDealItem($event, item, pagedData, index, 'deal_open')"
             >{{ actionLabel(item) }}</a
           >
         </article>
@@ -190,6 +194,7 @@ import PageWidthMenu from "@/components/PageWidthMenu.vue";
 import CompactFilter from "@/components/CompactFilter.vue";
 import TopicLaneGrid from "@/components/TopicLaneGrid.vue";
 import { getHotListsWithFallback } from "@/api";
+import { readSessionSnapshot, writeSessionSnapshot } from "@/utils/sessionSnapshotCache.mjs";
 import { GAME_DEALS_TOPIC_METADATA } from "@/config/site-metadata.mjs";
 import { DATA_REFRESH_EVENT } from "@/utils/dataRefresh";
 import { getLocaleFromRoute, normalizeLocale } from "@/utils/locale";
@@ -198,9 +203,26 @@ import { getSourceLogo, getSourceLogoFallback } from "@/utils/sourceLogos";
 import { enhanceReadableResultTitles } from "@/utils/readableTitles";
 import { useRoute, useRouter } from "vue-router";
 import { useContextSearch } from "@/composables/useContextSearch";
+import { useItemMockupTrigger } from "@/composables/useItemMockupTrigger";
 
 const route = useRoute();
 const router = useRouter();
+const { openItemMockup } = useItemMockupTrigger();
+
+const openDealItem = (event, item, list, index, mode = "deal_title") => {
+  openItemMockup({
+    event,
+    item,
+    items: list,
+    activeIndex: index,
+    getSourceName: (entry) => primarySource(entry) || "games",
+    getSourceLabel: (entry) => sourceLabel(entry),
+    getRank: (entry, idx) => (mode === "deal_lane" ? idx + 1 : pageStart.value + idx + 1),
+    getFallbackUrl: (entry) => entry?.url || "",
+    category: "games",
+    extraMeta: { surface: "game-deals-topic", mode },
+  });
+};
 const result = ref(null);
 const loading = ref(false);
 const loadError = ref("");
@@ -900,30 +922,46 @@ watch(tagOptions, (options) => {
     activeTag.value = "all";
 });
 
+let topicRequest = 0;
 const loadTopic = async (force = false) => {
+  const request = ++topicRequest;
+  const readerLocale = locale.value;
+  const snapshotKey = `wuaihot-topic-snapshot-v1:game-deals:${readerLocale}`;
+  if (!force && !result.value) {
+    const cached = readSessionSnapshot(snapshotKey, {
+      validate: (d) => d?.code === 200 && Array.isArray(d?.data),
+    });
+    if (cached) result.value = cached;
+  }
   loading.value = true;
   loadError.value = "";
   try {
     const response = await getHotListsWithFallback(
       "game-deals-topic",
       force,
-      { locale: locale.value, translate_limit: 80 },
+      undefined,
       { forceNoCache: force, timeout: 12000 },
     );
+    if (request !== topicRequest) return;
     if (response?.result?.code !== 200)
       throw new Error(response?.result?.message || "request failed");
     const rawResult = response.result;
     result.value = rawResult;
+    writeSessionSnapshot(snapshotKey, rawResult);
     loading.value = false;
-    result.value = await enhanceReadableResultTitles(rawResult, locale.value, {
+    const translated = await enhanceReadableResultTitles(rawResult, readerLocale, {
       includeDescriptions: false,
       limit: 80,
       sourceName: "game-deals-topic",
     });
+    if (request === topicRequest) {
+      result.value = translated;
+      writeSessionSnapshot(snapshotKey, translated);
+    }
   } catch (error) {
-    loadError.value = error?.message || "Failed to load";
+    if (request === topicRequest && !result.value) loadError.value = error?.message || "Failed to load";
   } finally {
-    loading.value = false;
+    if (request === topicRequest) loading.value = false;
   }
 };
 const handleGlobalDataRefresh = (event) =>

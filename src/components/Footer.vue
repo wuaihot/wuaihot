@@ -74,8 +74,8 @@ const { t, locale } = useI18n({ useScope: "global" });
 const footerLinks = computed(() => {
   const links = [
     {
-      label: t("footer.autoRefresh"),
-      href: "https://greasyfork.org/zh-CN/scripts/541188",
+      label: t("footer.mainSite"),
+      href: "https://www.wuaishare.cn/",
       external: true,
     },
     {
@@ -87,6 +87,11 @@ const footerLinks = computed(() => {
       label: t("footer.reading"),
       href: "https://v.wuaishare.cn/",
       external: true,
+    },
+    {
+      label: t("footer.about"),
+      href: buildFixedLocalePath(locale.value, "/about"),
+      external: false,
     },
     {
       label: t("footer.privacy"),
@@ -189,6 +194,7 @@ footer {
     }
   }
   .author-link {
+    margin-inline-start: 0.35em;
     cursor: pointer;
     transition: all 0.3s;
     text-decoration: none;

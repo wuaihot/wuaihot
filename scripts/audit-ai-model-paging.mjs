@@ -48,4 +48,24 @@ assert.ok(api.includes('summarizeModelBoards(payload)')&&api.includes('modelBoar
 assert.ok(hover.includes('v-if="isOpen"')&&hover.includes('getSourceLogoFallback')&&hover.includes('img v-if="variant === \'model\''),'model option images mount only when opening menu and use platform logo fallback');
 assert.ok(topic.includes('background:transparent;')&&topic.includes('padding:0;\n  border:0;\n  border-radius:0;'),'no redundant outer workspace border/background/padding');
 assert.ok(topic.includes('font-size:13px;font-weight:650')&&topic.includes('class="ai-brand-metadata"'),'readable 13px tabs and metadata moved to banner summary');
-console.log('AI_MODEL_PAGING_OK: 453-row source bounded to 12+16 on demand; full rankings intact; menu logos lazy; overview chrome removed');
+const stream=readFileSync('src/components/CategoryStream.vue','utf8');
+assert.ok(stream.includes('v-if="consensusUnavailable"') &&
+  stream.includes("props.sourcePageSource === 'ai-model-board'") &&
+  stream.includes("currentTocSubtype.value === 'consensus'") &&
+  stream.includes("sourceStates['ai-model-board'] === 'failed'") &&
+  stream.includes("!sourceResults['ai-model-board']"),
+  'missing independent evidence warns only on failed composite, never on loading or other boards');
+assert.ok(stream.includes("sourceVariantPathFor('ai-model-board', 'livebench')") &&
+  stream.includes("sourceVariantPathFor('ai-model-board', 'arena')") &&
+  stream.includes('可单独查看'),
+  'warned readers can navigate to independent benchmark boards');
+assert.ok(stream.includes('不会用单一榜单冒充综合结果') &&
+  stream.includes('no single benchmark will be presented as a combined ranking') &&
+  stream.includes('跨榜綜合暫不可用') &&
+  stream.includes('横断ランキングは一時的に利用できません') &&
+  stream.includes('교차 순위는 일시적으로 제공되지 않습니다'),
+  'degraded message preserves independent evidence semantics across supported locales');
+assert.ok(!stream.includes('fallbackConsensus') &&
+  !stream.includes('synthesizeConsensusFromLivebench'),
+  'no fallback ranking is manufactured from a single source');
+console.log('AI_MODEL_PAGING_OK: 453-row source bounded to 12+16 on demand; full rankings intact; inaccessible composite has scoped truthful fallback notice');

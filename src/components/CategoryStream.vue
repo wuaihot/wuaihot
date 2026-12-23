@@ -54,10 +54,11 @@
             </div>
             <div class="category-stream__context-status">
               <RankingTimeFilter compact :source-name="currentPageSource.name" :active-variant="currentTocSubtype" :disabled="currentSourceLoading" @change="selectCurrentPeriod" />
-              <span class="category-stream__status-dot" :class="{ loading: currentSourceLoading }"></span>
+              <span class="category-stream__status-dot" :class="{ loading: currentSourceLoading, degraded: isSocialSnapshotUnhealthy }"></span>
               <span>{{ statusText }}</span>
               <span v-if="sourceResults[currentPageSource.name]?.refreshFallback" class="category-stream__context-time is-refresh-fallback">{{ locale.startsWith('zh') ? '刷新暂未成功，保留上次数据' : 'Refresh unavailable; showing previous data' }}</span>
               <span v-if="currentUpdateTime" class="category-stream__context-time">{{ currentUpdateTime }}</span>
+              <span v-if="currentXhsPgyHardStale" class="category-stream__context-time"> · {{ currentXhsPgyStaleText }}</span>
               <AiSocialHealth v-if="['ai-x-updates','ai-bluesky-updates'].includes(sourcePageSource) && sourceResults[sourcePageSource]?.mode==='snapshot'" :payload="sourceResults[sourcePageSource]" :locale="locale" />
               <button
                 type="button"
@@ -114,12 +115,33 @@
           </nav>
         </header>
         <AiModelCoverage v-if="sourcePageMode && sourcePageSource==='ai-model-board' && sourceResults[sourcePageSource]?.selectedType==='consensus'" :payload="sourceResults[sourcePageSource]" :locale="locale" />
+        <n-alert
+          v-if="consensusUnavailable"
+          class="category-stream__consensus-unavailable"
+          type="warning"
+          :show-icon="false"
+          role="status"
+        >
+          <template #header>{{ consensusNoticeCopy.title }}</template>
+          <p>{{ consensusNoticeCopy.detail }}</p>
+          <nav class="category-stream__consensus-alternatives" :aria-label="consensusNoticeCopy.independent">
+            <span>{{ consensusNoticeCopy.independent }}：</span>
+            <router-link :to="sourceVariantPathFor('ai-model-board', 'livebench')">{{ consensusNoticeCopy.livebench }}</router-link>
+            <router-link :to="sourceVariantPathFor('ai-model-board', 'arena')">{{ consensusNoticeCopy.arena }}</router-link>
+          </nav>
+        </n-alert>
 
         <div v-if="!visibleEntries.length && pendingCount" class="category-stream__skeleton">
           <div v-for="index in 8" :key="index"></div>
         </div>
-        <div v-else-if="!visibleEntries.length" class="category-stream__empty">
-          {{ queryText ? copy.noSearchResults : copy.noEntries }}
+        <div v-else-if="!visibleEntries.length" class="category-stream__empty" :class="{ 'is-load-failed': failedCount && !queryText }">
+          <template v-if="failedCount && !queryText">
+            <span role="status">{{ copy.loadFailed }}</span>
+            <button type="button" class="category-stream__retry-in-empty" @click="retryFailed">
+              {{ copy.retryFailed.replace("{count}", String(failedCount)) }}
+            </button>
+          </template>
+          <template v-else>{{ queryText ? copy.noSearchResults : copy.noEntries }}</template>
         </div>
         <div v-else class="category-stream__list">
           <article
@@ -153,9 +175,10 @@
             <a
               v-else-if="!minimalMode && showImages && entry.cover && !coverImageErrors[entry.cover]"
               class="category-stream__media is-cover"
-              :href="entry.href"
+              :href="entry.href || undefined"
               :target="linkTarget"
               rel="noopener noreferrer nofollow"
+              @click="handleStreamEntryClick(entry, $event)"
             >
               <img
                 :src="coverSrc(entry.cover)"
@@ -170,22 +193,24 @@
             </a>
 
             <div class="category-stream__content-wrap">
-              <a class="category-stream__content" :href="entry.href" :target="linkTarget" rel="noopener noreferrer nofollow">
+              <a class="category-stream__content" :href="entry.href || undefined" :target="linkTarget" rel="noopener noreferrer nofollow" @click="handleStreamEntryClick(entry, $event)">
                 <div class="category-stream__title-row">
                   <RankingBadgeGroup v-if="entry.inlinePrefixBadges.length" class="category-stream__badges is-prefix" :badges="entry.inlinePrefixBadges" semantic-categories />
-                  <div class="category-stream__title">{{ entry.title }}</div>
-                  <RankingBadgeGroup v-if="entry.suffixBadges.length" class="category-stream__badges is-suffix" :badges="entry.suffixBadges" semantic-categories />
+                  <div class="category-stream__title" :class="aiQuotaResetTitleClasses(entry)">{{ entry.title }}</div>
+                  <AiResetStatusBadge v-if="aiQuotaResetNotice(entry)" :status="aiQuotaResetStatus(entry)" :vendor="aiQuotaVendor(entry)" :locale="locale" />
+                  <RankingBadgeGroup v-if="entry.suffixBadges.length" class="category-stream__badges is-suffix" :badges="entry.suffixBadges" :semantic-categories="entry.sourceName !== 'weibo'" :subtle-suffix="entry.sourceName !== 'weibo'" />
                   <span
-                    v-if="entry.inlineMetric"
+                    v-if="entry.inlineMetric && entry.inlineMetric.kind !== 'heat'"
                     class="category-stream__inline-metric"
                     :class="`is-${entry.inlineMetric.kind || 'value'}`"
-                    :title="`${entry.inlineMetric.label} ${entry.inlineMetric.value}`"
+                    :title="entry.inlineMetric.kind === 'score' ? `${entry.inlineMetric.label} ${entry.inlineMetric.value}` : undefined"
                   >
                     <span v-if="entry.inlineMetric.kind !== 'score'">
                       {{ entry.inlineMetric.label }}
                     </span>
                     <strong>{{ entry.inlineMetric.value }}</strong>
                   </span>
+  
                 </div>
                 <span
                   v-if="entry.displayArtist"
@@ -253,7 +278,11 @@ import {localizedPublicationUrl,publicationCover} from "@/utils/sourcePublicatio
 import RankingTimeFilter from "./RankingTimeFilter.vue";
 import AiModelCoverage from './AiModelCoverage.vue';
 import AiSocialHealth from './AiSocialHealth.vue';
+import {socialSnapshotStatusLabel,socialSourceHealthSummary} from '@/utils/aiSocialHealthPresentation.js';
+
 import AiSocialEventSources from './AiSocialEventSources.vue';
+import AiResetStatusBadge from './AiResetStatusBadge.vue';
+import {aiQuotaResetNotice,aiQuotaResetStatus,aiQuotaResetTitleClasses,aiQuotaVendor} from '@/utils/aiQuotaReset.mjs';
 import {restoreRankingEntityTitles} from '@/utils/rankingEntityTitles.mjs';
 import RankingReaderSettings from "./RankingReaderSettings.vue";
 import {
@@ -276,7 +305,6 @@ import {
   buildSourceSubtypeParams,
   getDefaultSourceSubtype,
   getSourceContentControlGroups,
-  getSourceSubtypeOptions,
   getSourceVariantOptions,
   readSourceSubtype,
   persistSourceSubtype,
@@ -298,7 +326,7 @@ import {
   shouldUseReadableTitleTranslation,
 } from "@/utils/readableTitles";
 import AiModelRowEvidence from "./AiModelRowEvidence.vue";
-import { getSourceLogo, getSourceLogoFallback } from "@/utils/sourceLogos";
+import { getSourceLogo, applySourceLogoFallbackOnce } from "@/utils/sourceLogos";
 import { isMusicArtistSource } from "@/utils/musicSources";
 import { COVER_REFERRER_POLICY, getCoverDisplaySrc, getCoverFullSrc } from "@/utils/imageProxy";
 import { normalizeRankingBadges } from "@/utils/rankingBadges";
@@ -306,6 +334,7 @@ import RankingBadgeGroup from '@/components/RankingBadgeGroup.vue';
 import UiGlyph from "@/components/ui/UiGlyph.vue";
 import { Comment, Fire, Like, PreviewOpen, Refresh, Star } from "@icon-park/vue-next";
 import { formatTime } from "@/utils/getTime";
+import { isXhsPgyHardStale, xhsPgyStaleLabel } from "@/utils/xhsPgyFreshness.mjs";
 import { getRankingItemMeta } from "@/utils/rankingItemMeta";
 import { resolveRankingPreviewGovernance } from "@/utils/rankingPreviewGovernance.mjs";
 import { DATA_REFRESH_EVENT } from "@/utils/dataRefresh";
@@ -317,6 +346,73 @@ import {
   resolveCoverPresentationMode,
 } from "@/utils/coverPresentation";
 import { applyExpandableCoverGeometry } from "@/utils/expandableCoverGeometry";
+import { useSourceMockupPreview } from "@/composables/useSourceMockupPreview";
+import {
+  buildSourceMockupSession,
+  isSourceMockupEligible,
+  resolveSourceFallbackItemUrl,
+} from "@/utils/weiboMobilePreview.mjs";
+import { trackEvent } from "@/utils/track";
+
+const sourceMockupPreview = useSourceMockupPreview();
+const isStreamDesktop = () =>
+  typeof window === "undefined" ? true : window.innerWidth > 680;
+const handleStreamEntryClick = (entry, event) => {
+  if (!entry?.href) {
+    event.preventDefault();
+    return;
+  }
+  if (
+    !sourceMockupPreview ||
+    !isSourceMockupEligible({
+      enabled: store.mobileMockupPreview === true,
+      sourceName: entry?.sourceName,
+      desktop: isStreamDesktop(),
+      event,
+      item: entry,
+      fallbackUrl: entry?.href,
+    })
+  ) {
+    return;
+  }
+  event.preventDefault();
+  trackEvent({
+    event: "rank_item_click",
+    source: entry.sourceName,
+    subtype: sourceSubtypeFor(entry.sourceName),
+    category: store.activeCategory,
+    href: entry.href,
+    meta: {
+      itemId: entry.id,
+      itemTitle: entry.title,
+      rankIndex: entry.rank,
+      openMode: "mobile-mockup",
+    },
+  });
+  const streamEntries = visibleEntries.value.filter((candidate) =>
+    isSourceMockupEligible({
+      enabled: true,
+      sourceName: candidate?.sourceName,
+      desktop: true,
+      item: candidate,
+      fallbackUrl: candidate?.href,
+    }),
+  );
+  const clickedIndex = streamEntries.findIndex(
+    (candidate) => candidate.key === entry.key,
+  );
+  sourceMockupPreview.open(
+    buildSourceMockupSession({
+      items: streamEntries.length ? streamEntries : [entry],
+      activeIndex: clickedIndex >= 0 ? clickedIndex : 0,
+      getSourceName: (candidate) => candidate?.sourceName || entry.sourceName,
+      getSourceLabel: (candidate) => candidate?.sourceLabel || entry.sourceLabel,
+      getRank: (candidate, idx) => candidate?.rank || idx + 1,
+      getFallbackUrl: (candidate) => candidate?.href || "",
+    }),
+    event.currentTarget,
+  );
+};
 
 const props = defineProps({
   sources: { type: Array, default: () => [] },
@@ -378,6 +474,7 @@ const COPY = {
     retryFailed: "重试失败来源（{count}）",
     noSources: "当前筛选没有可用来源",
     noEntries: "当前名次区间没有条目",
+    loadFailed: "榜单加载失败，请重试",
     noSearchResults: "没有匹配当前搜索的条目",
     heat: "热度",
     refreshLatest: "刷新最新数据",
@@ -404,6 +501,7 @@ const COPY = {
     retryFailed: "Retry failed sources ({count})",
     noSources: "No sources in the current filter",
     noEntries: "No items in this rank range",
+    loadFailed: "Unable to load rankings. Please retry.",
     noSearchResults: "No items match the current search",
     heat: "Heat",
     refreshLatest: "Refresh latest data",
@@ -430,6 +528,7 @@ const COPY = {
     retryFailed: "重試失敗來源（{count}）",
     noSources: "目前篩選沒有可用來源",
     noEntries: "目前名次區間沒有條目",
+    loadFailed: "榜單載入失敗，請重試",
     noSearchResults: "沒有符合目前搜尋的條目",
     heat: "熱度",
     refreshLatest: "重新整理最新資料",
@@ -456,6 +555,7 @@ const COPY = {
     retryFailed: "失敗したソースを再試行（{count}）",
     noSources: "現在の条件に利用可能なソースがありません",
     noEntries: "この順位範囲に項目がありません",
+    loadFailed: "ランキングを読み込めませんでした。再試行してください。",
     noSearchResults: "検索条件に一致する項目がありません",
     heat: "注目度",
     refreshLatest: "最新データを更新",
@@ -482,6 +582,7 @@ const COPY = {
     retryFailed: "실패한 출처 재시도 ({count})",
     noSources: "현재 필터에 사용 가능한 출처가 없습니다",
     noEntries: "현재 순위 범위에 항목이 없습니다",
+    loadFailed: "랭킹을 불러오지 못했습니다. 다시 시도해 주세요.",
     noSearchResults: "현재 검색과 일치하는 항목이 없습니다",
     heat: "인기도",
     refreshLatest: "최신 데이터 새로고침",
@@ -625,7 +726,7 @@ const currentTocSubtype = computed(() => {
   subtypeCatalogRevision.value;
   const sourceName = currentTocSourceName.value;
   if (!sourceName) return "";
-  const options = getSourceSubtypeOptions(sourceName);
+  const options = getSourceVariantOptions(sourceName);
   const requested = route.params?.subtypeSlug || route.query?.subtype;
   return (
     resolveSourceSubtype(options, requested || getDefaultSourceSubtype(sourceName)) ||
@@ -673,7 +774,7 @@ const isActiveTocVariant = (sourceName, value) =>
 const sourceNavigationPathFor = (source) => {
   subtypeCatalogRevision.value;
   const remembered = readSourceSubtype(source.name);
-  const options = getSourceSubtypeOptions(source.name);
+  const options = getSourceVariantOptions(source.name);
   const rememberedSubtype = options.length
     ? resolveSourceSubtype(options, remembered)
     : remembered;
@@ -696,7 +797,7 @@ const sourceVariantPathFor = (sourceName, variant) => isQuickPreview
 const selectSourceVariant = (event, sourceName, variant) => {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  const resolved = resolveSourceSubtype(getSourceSubtypeOptions(sourceName), variant);
+  const resolved = resolveSourceSubtype(getSourceVariantOptions(sourceName), variant);
   if (!isQuickPreview && resolved) persistSourceSubtype(sourceName, resolved);
   router.push(sourceVariantPathFor(sourceName, variant));
 };
@@ -784,7 +885,7 @@ const sourceSubtypeFor = (sourceName) => {
       ? route.params?.subtypeSlug || route.query?.subtype
       : "";
   return resolveSourceSubtype(
-    getSourceSubtypeOptions(sourceName),
+    getSourceVariantOptions(sourceName),
     routeSubtype || readSourceSubtype(sourceName),
   );
 };
@@ -874,9 +975,21 @@ const currentSourceLoading = computed(() =>
 const currentUpdateTime = computed(() => {
   void store.timeData;
   const source = currentPageSource.value;
-  const value = source ? sourceResults[source.name]?.updateTime : null;
+  const result = source ? sourceResults[source.name] : null;
+  // Source collection failures belong to the single AiSocialHealth control.
+  // The snapshot's generatedAt is NOT the last source success, and repeating
+  // collection warnings here creates an unshrinkable two-column header.
+  if (['ai-x-updates','ai-bluesky-updates'].includes(source?.name) && result?.mode === 'snapshot') return "";
+  const value = result?.updateTime;
   return value ? formatTime(value, locale.value) : "";
 });
+const currentXhsPgyHardStale = computed(() => {
+  void store.timeData;
+  const source = currentPageSource.value;
+  return source ? isXhsPgyHardStale(source.name, currentTocSubtype.value,
+    sourceResults[source.name]?.updateTime, Date.now()) : false;
+});
+const currentXhsPgyStaleText = computed(() => xhsPgyStaleLabel(locale.value));
 const currentVariantLabel = computed(() => {
   const source = currentPageSource.value;
   if (!source) return "";
@@ -918,6 +1031,10 @@ const loadSource = async (source, force = false) => {
         forceNoCache: force,
         timeout: DETAIL_REQUEST_TIMEOUT_MS,
         fallbackDelay: DETAIL_FALLBACK_DELAY_MS,
+        // Resolve queue priority at dispatch time. Newly opened source pages
+        // take the next free slot ahead of offscreen directory cards, without
+        // canceling, bypassing or increasing provider concurrency.
+        priority: () => sourcePageMode.value && props.sourcePageSource === source.name ? 1000 : 0,
         collectionTtlMs: LIVE_SOCIAL_SOURCES.has(source.name)?SOCIAL_CARD_RECHECK_MS:CATEGORY_STREAM_COLLECTION_TTL_MS,
       },
     );
@@ -1120,7 +1237,13 @@ const entries = computed(() => {
       const title = stripText(item?.title || item?.originalTitle || "");
       const description = stripText(item?.desc || item?.originalDesc || "");
       const hot = stripText(item?.hot || "");
-      const href = localizedPublicationUrl(item?.url || item?.mobileUrl || "",locale.value);
+      const href = localizedPublicationUrl(
+        item?.url ||
+          item?.mobileUrl ||
+          resolveSourceFallbackItemUrl(item, source.name) ||
+          "",
+        locale.value,
+      );
       const displayArtist = isMusicArtistSource(source.name)
         ? stripText(item?.author || "")
         : "";
@@ -1224,6 +1347,58 @@ const failedSources = computed(() =>
   ),
 );
 const failedCount = computed(() => failedSources.value.length);
+// Do not substitute a single benchmark for a missing independent capability
+// source. Only the cross-board detail gets this explicit fail-closed notice.
+const consensusUnavailable = computed(() =>
+  sourcePageMode.value &&
+  props.sourcePageSource === 'ai-model-board' &&
+  currentTocSubtype.value === 'consensus' &&
+  sourceStates['ai-model-board'] === 'failed' &&
+  !sourceResults['ai-model-board']
+);
+const consensusNoticeCopy = computed(() => ({
+  'zh-CN': {
+    title: '跨榜综合暂不可用',
+    detail: '综合排名需要 LiveBench 2.0 与 Artificial Analysis 两个独立能力来源。当前无法核验全部来源，因此不会用单一榜单冒充综合结果。',
+    independent: '可单独查看',
+    livebench: 'LiveBench 2.0 综合',
+    arena: 'Arena 用户偏好',
+  },
+  'zh-TW': {
+    title: '跨榜綜合暫不可用',
+    detail: '綜合排名需要 LiveBench 2.0 與 Artificial Analysis 兩個獨立能力來源。目前無法驗證所有來源，不會以單一榜單冒充綜合結果。',
+    independent: '可單獨查看',
+    livebench: 'LiveBench 2.0 綜合',
+    arena: 'Arena 使用者偏好',
+  },
+  en: {
+    title: 'Cross-board ranking temporarily unavailable',
+    detail: 'A combined ranking requires independent LiveBench 2.0 and Artificial Analysis results. Until both sources can be verified, no single benchmark will be presented as a combined ranking.',
+    independent: 'View independent leaderboards',
+    livebench: 'LiveBench 2.0 overall',
+    arena: 'Arena preferences',
+  },
+  ja: {
+    title: '横断ランキングは一時的に利用できません',
+    detail: '統合ランキングには LiveBench 2.0 と Artificial Analysis の独立したデータが必要です。両方を検証できるまで、単一のランキングを統合順位として表示しません。',
+    independent: '個別ランキングを見る',
+    livebench: 'LiveBench 2.0 総合',
+    arena: 'Arena ユーザー評価',
+  },
+  ko: {
+    title: '교차 순위는 일시적으로 제공되지 않습니다',
+    detail: '통합 순위에는 LiveBench 2.0과 Artificial Analysis의 독립된 근거가 필요합니다. 두 출처 모두 검증될 때까지 개별 순위를 통합 순위로 표시하지 않습니다.',
+    independent: '개별 순위 보기',
+    livebench: 'LiveBench 2.0 종합',
+    arena: 'Arena 사용자 선호도',
+  },
+})[locale.value] || {
+  title: 'Cross-board ranking temporarily unavailable',
+  detail: 'Independent capability sources are required. A single benchmark is not a combined ranking.',
+  independent: 'View independent leaderboards',
+  livebench: 'LiveBench 2.0 overall',
+  arena: 'Arena preferences',
+});
 const failedSourceLabels = computed(() =>
   failedSources.value.map((source) =>
     getSourceDisplayLabel(
@@ -1239,7 +1414,34 @@ const pendingCount = computed(
       .length,
 );
 
+// Keep the compact status dot and source text in sync with the existing
+// AiSocialHealth popover after 30 minutes without a fresh collection. Reading
+// Date.now() directly inside a computed would leave both visually stale.
+const socialHealthClock=ref(Date.now());
+let socialHealthClockTimer;
+onMounted(()=>{
+  socialHealthClockTimer=window.setInterval(()=>{
+    if(readerActive.value)socialHealthClock.value=Date.now();
+  },60000);
+});
+onActivated(()=>{socialHealthClock.value=Date.now();});
+onBeforeUnmount(()=>window.clearInterval(socialHealthClockTimer));
+const isSocialSnapshotUnhealthy=computed(()=>{
+  const name=currentPageSource.value?.name;
+  if(!['ai-x-updates','ai-bluesky-updates'].includes(name))return false;
+  const snapshot=sourceResults[name];
+  if(snapshot?.mode!=='snapshot')return false;
+  const summary=socialSourceHealthSummary(snapshot,socialHealthClock.value);
+  // Missing health metadata is unknown, never an automatic green success.
+  return summary?.state!=='healthy';
+});
 const statusText = computed(() => {
+  const name=currentPageSource.value?.name;
+  const snapshot=name && ['ai-x-updates','ai-bluesky-updates'].includes(name) ? sourceResults[name] : null;
+  const socialLabel=!pendingCount.value&&snapshot?.mode==='snapshot'
+    ? socialSnapshotStatusLabel(snapshot,visibleEntries.value.length,locale.value,socialHealthClock.value)
+    : null;
+  if(socialLabel)return socialLabel;
   const template = pendingCount.value ? copy.value.loading : copy.value.loaded;
   return template
     .replace("{loaded}", String(loadedCount.value))
@@ -1260,7 +1462,7 @@ const rankTone = (rank, isPinned = false) => ({
   "is-top10": !isPinned && rank > 3 && rank <= 10,
 });
 const handleLogoError = (event) => {
-  if (event.target) event.target.src = getSourceLogoFallback();
+  applySourceLogoFallbackOnce(event);
 };
 const coverSrc = (cover) => getCoverDisplaySrc(cover);
 const coverPreviewLabel = (entry) => `${entry?.title || ""} · ${copy.value.previewImage}`;
@@ -1438,6 +1640,61 @@ const hideBrokenMedia = (event, cover = "") => {
   text-decoration: underline;
 }
 
+/* Failed consensus has no trustworthy composite rows. Offer *independent*
+   model boards without presenting either as a replacement ranking. */
+.category-stream__consensus-unavailable {
+  margin: 0 0 10px;
+  border-radius: 10px;
+}
+.category-stream__consensus-unavailable p {
+  margin: 4px 0 10px;
+  line-height: 1.65;
+  font-size: 13px;
+}
+.category-stream__consensus-alternatives {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 12px;
+}
+.category-stream__consensus-alternatives a {
+  color: var(--category-stream-primary);
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
+.category-stream__consensus-alternatives a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+/* The compact header retry is hidden on narrow screens: preserve an
+   accessible, touch-sized recovery action in the empty data area itself. */
+.category-stream__empty.is-load-failed {
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.category-stream__retry-in-empty {
+  min-height: 44px;
+  padding: 9px 16px;
+  border: 1px solid var(--category-stream-border);
+  border-radius: 9px;
+  color: var(--category-stream-primary);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+}
+.category-stream__retry-in-empty:hover {
+  background: var(--category-stream-hover);
+}
+.category-stream__retry-in-empty:focus-visible {
+  outline: 2px solid var(--category-stream-primary);
+  outline-offset: 2px;
+}
+
 .category-stream__failed-popover {
   display: grid;
   gap: 5px;
@@ -1485,6 +1742,10 @@ const hideBrokenMedia = (event, cover = "") => {
   height: 6px;
   border-radius: 50%;
   background: #18a058;
+}
+
+.category-stream__status-dot.degraded {
+  background: #b7791f;
 }
 
 .category-stream__status-dot.loading {
@@ -1550,6 +1811,34 @@ const hideBrokenMedia = (event, cover = "") => {
   color: var(--category-stream-primary, #ea444d);
 }
 
+.category-stream__rank.is-one,
+.category-stream__rank.is-two,
+.category-stream__rank.is-three {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+}
+
+.category-stream__rank.is-one {
+  background-color: #ea444d;
+}
+
+.category-stream__rank.is-two {
+  background-color: #ed702d;
+}
+
+.category-stream__rank.is-three {
+  background-color: #eead3f;
+}
+
 .category-stream__rank.is-top10 {
   color: var(--category-stream-text-2);
 }
@@ -1591,6 +1880,31 @@ const hideBrokenMedia = (event, cover = "") => {
   white-space: nowrap;
 }
 
+.category-stream__title.is-quota-reset {
+  color: var(--ai-vendor-openai-ink);
+  font-weight: 650;
+}
+
+.category-stream__title.is-quota-reset.is-vendor-antigravity {
+  background-image: var(--ai-vendor-antigravity-text-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.category-stream__title.is-quota-reset.is-vendor-openai {
+  color: var(--ai-vendor-openai-ink);
+}
+
+.category-stream__title.is-quota-reset.is-vendor-claude {
+  color: var(--ai-vendor-claude-ink);
+}
+
+.category-stream__title.is-quota-reset.is-vendor-grok {
+  color: var(--ai-vendor-grok-ink);
+}
+
 .category-stream__inline-metric {
   display: inline-flex;
   flex: 0 0 auto;
@@ -1600,6 +1914,11 @@ const hideBrokenMedia = (event, cover = "") => {
   font-size: 11px;
   line-height: 1.35;
   white-space: nowrap;
+}
+
+.category-stream__inline-metric.is-heat .n-icon {
+  align-self: center;
+  font-size: 13px;
 }
 
 .category-stream__inline-metric strong {
@@ -2314,6 +2633,9 @@ const hideBrokenMedia = (event, cover = "") => {
 
 .category-stream__context {
   display: grid;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   gap: 12px;
   padding: 14px 16px 12px;
   border: 1px solid var(--category-stream-border);
@@ -2323,8 +2645,10 @@ const hideBrokenMedia = (event, cover = "") => {
 
 .category-stream__context-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  min-width: 0;
   gap: 12px;
 }
 
@@ -2371,12 +2695,22 @@ const hideBrokenMedia = (event, cover = "") => {
 
 .category-stream__context-status {
   display: flex;
-  flex: 0 0 auto;
+  flex: 1 1 440px;
+  flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
   gap: 6px;
   color: var(--category-stream-text-3);
   font-size: 10px;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* Keep the filter usable: flexible failure text wraps *inside* the reading
+   column; the settings rail must never inherit its intrinsic text width. */
+.category-stream__context-status :deep(.ranking-time-filter) {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .category-stream__context-time {
@@ -2538,14 +2872,22 @@ const hideBrokenMedia = (event, cover = "") => {
 }
 
 .category-stream.is-source-page .category-stream__rank.is-top {
-  color: var(--category-stream-primary);
-  font-size: 18px;
-  font-weight: 820;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
 }
 
-.category-stream.is-source-page .category-stream__rank.is-one { color: #ea444d; }
-.category-stream.is-source-page .category-stream__rank.is-two { color: #ed702d; }
-.category-stream.is-source-page .category-stream__rank.is-three { color: #eead3f; }
+.category-stream.is-source-page .category-stream__rank.is-one { background-color: #ea444d; }
+.category-stream.is-source-page .category-stream__rank.is-two { background-color: #ed702d; }
+.category-stream.is-source-page .category-stream__rank.is-three { background-color: #eead3f; }
 
 .category-stream.is-source-page .category-stream__media {
   position: relative;
@@ -2778,7 +3120,10 @@ const hideBrokenMedia = (event, cover = "") => {
     display: flex;
     flex-wrap: wrap;
   }
-  .category-stream__context-status > :not(.ranking-time-filter):not(.category-stream__context-refresh):not(.is-refresh-fallback) {
+  /* The compact AI Social failure control is essential status, not optional
+     desktop metadata: preserve its trigger on mobile while hiding redundant
+     time/status spans. NPopover's trigger button is a direct flex child. */
+  .category-stream__context-status > :not(.ranking-time-filter):not(.category-stream__context-refresh):not(.is-refresh-fallback):not(.ai-social-health) {
     display: none;
   }
   .category-stream__context-status :deep(select) {

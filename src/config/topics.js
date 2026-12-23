@@ -59,6 +59,23 @@ export const TOPIC_REGISTRY = [
       ko: "게임 할인",
     },
   },
+  {
+    id: "gta6",
+    path: "/gta6",
+    routeNames: [
+      "gta6-radar",
+      "gta6-radar-locale",
+      "gta6-radar-section",
+      "gta6-radar-section-locale",
+    ],
+    labels: {
+      "zh-CN": "GTA 6 专题",
+      en: "GTA 6 Hub",
+      "zh-TW": "GTA 6 專題",
+      ja: "GTA 6 特集",
+      ko: "GTA 6 허브",
+    },
+  },
 ];
 export const TOPIC_NAV_LABELS = {
   "zh-CN": "专题",

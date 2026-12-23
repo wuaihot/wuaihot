@@ -14,7 +14,7 @@ export const AI_BOARD_DEFAULTS = Object.freeze({ preset: "general", excluded: ["
 const meta = item => item?.extra?.aiSignal || {};
 export const aiContentText = item => [item?.originalTitle || item?.title, item?.originalDesc || item?.desc || item?.summary || item?.description].filter(Boolean).join(" ");
 // ASCII boundaries allow a brand adjoining Chinese, without matching inside other words.
-const ENTITY_PATTERN = /LiquidAI|(?<![a-z0-9])LFM(?![a-z])|人工智能|大模型|机器学习|生成式|深度学习|多模态嵌入|智能体|通义千问|千问|智谱|文心(?:一言|助手)|豆包|(?<![a-z0-9])(?:AI|LLMs?|ChatGPT|OpenAI|Anthropic|Claude|DeepSeek|Gemini|DeepMind|Mistral|Grok|Codex|Qwen|Gemma|EmbeddingGemma|Nemotron|Ollama|vLLM|GGUF|MLX|RAG|MCP|Hugging\s*Face|Stable\s*Diffusion|Midjourney|DALL-E|Sora|GPT(?:[- ]?\d[\w.-]*)?)(?![a-z0-9])/iu;
+const ENTITY_PATTERN = /LiquidAI|(?<![a-z0-9])LFM(?![a-z])|人工智能|大模型|机器学习|生成式|深度学习|多模态嵌入|智能体|通义千问|千问|智谱|文心(?:一言|助手)|豆包|(?<![a-z0-9])(?:AI|LLMs?|ChatGPT|OpenAI|Anthropic|Claude|DeepSeek|Gemini|Antigravity|DeepMind|MiniMax|Mistral|Grok|Codex|Qwen|Gemma|EmbeddingGemma|Nemotron|Ollama|vLLM|GGUF|MLX|RAG|MCP|Hugging\s*Face|Stable\s*Diffusion|Midjourney|DALL-E|Sora|GPT(?:[- ]?\d[\w.-]*)?)(?![a-z0-9])/iu;
 export function matchAiContent(item) {
   const text = aiContentText(item);
   const entity = text.match(ENTITY_PATTERN)?.[0];
@@ -24,9 +24,33 @@ export function matchAiContent(item) {
   return "";
 }
 // Broad personal feeds must discuss AI up front, rather than mention it in passing.
+// These tightly bounded source + phrase conjunctions permit evidence processing
+// for first-party technical posts that omit the umbrella words "AI"/"OpenAI".
+// Source identity is fixed by the Collector's account allowlist, not inferred
+// from a quoted post or a textual mention of an institution. This only admits
+// bounded semantic analysis, NEVER automatically approves publication.
+function verifiedSourceTechnicalSubject(item) {
+  const source=String(item?.extra?.aiSignal?.primarySource||"");
+  const lead=[item?.originalTitle||item?.title,item?.originalDesc||item?.desc||item?.summary||item?.description]
+    .filter(Boolean).join(" ").slice(0,700);
+  if(source==="openai-devs-x")
+    return /\bDecisions\s+API\b/i.test(lead)&&/\b(?:agents?|classify|evaluate|model response)\b/i.test(lead)
+      || /\b(?:12[- ]hour\s+)?prompt\s+caching\b/i.test(lead)&&
+        /\b(?:API|persistent agents?|cached-input|context cached)\b/i.test(lead);
+  if(source==="openai-x")
+    return /\bfrontier\s+models?\b/i.test(lead)&&
+      /\b(?:training|offline|red[- ]team|containment|research environment)\b/i.test(lead);
+  if(source==="simon-bluesky")
+    return /\bKimi\s+K\d+(?:\.\d+)*\b/i.test(lead)&&
+      /\b(?:open[- ]weights?|frontier|model)\b/i.test(lead);
+  if(["google-author-mohansolo","antigravity-x","claudeai-x","claude-devs-x","claude-author-bcherny","claude-author-trq212","anthropic-x","xai-grok-x","xai-grokbot-x","xai-spacexsi-x","xai-elonmusk-x"].includes(source))
+    return /\b(?:quota|usage\s*limits?|rate\s*limits?|weekly\s*limits?|reset(?:\s*token|ting|s|ed)?|cache\s*hit|tokens?|context|supergrok|grok\s*bot|grok\s*build)\b/i.test(lead);
+  return false;
+}
 export function aiHasPrimarySubject(item) {
   return !!(matchAiContent({ title: item?.originalTitle || item?.title }) ||
-    matchAiContent({ title: String(item?.originalDesc || item?.desc || item?.summary || item?.description || "").slice(0, 180) }));
+    matchAiContent({ title: String(item?.originalDesc || item?.desc || item?.summary || item?.description || "").slice(0, 180) }) ||
+    verifiedSourceTechnicalSubject(item));
 }
 export function aiContentTopic(item) {
   const source = meta(item).primarySource || "";
@@ -36,11 +60,11 @@ export function aiContentTopic(item) {
   const analysis=item?.extra?.aiAnalysis;
   // Source-backed Tibo quota updates are product usage/entitlement updates,
   // not unclassified gossip. A tentative usage plan remains opinion.
-  if(source==='ai-author-thsottiaux' && analysis?.state==='evidence-grounded'
+  if((source==='ai-author-thsottiaux'||['google-author-mohansolo','antigravity-x','anthropic-x','claudeai-x','claude-devs-x','claude-author-bcherny','claude-author-trq212','openai-x','openai-devs-x','xai-grok-x','xai-grokbot-x','xai-spacexsi-x','xai-elonmusk-x'].includes(source)) && analysis?.state==='evidence-grounded'
     &&analysis.facts?.some(f=>String(f.quote||'').length>=6
       &&String(item.originalDesc||'').includes(String(f.quote)))){
     if(analysis.kind==='quota-update')return 'products';
-    if(analysis.kind==='discussion'&&/^Good plans are simple\.\s*I have one that should result in significantly more usage for everyone\./i.test(String(item.originalDesc||'')))return 'opinion';
+    if(source==='ai-author-thsottiaux'&&analysis.kind==='discussion'&&/^Good plans are simple\.\s*I have one that should result in significantly more usage for everyone\./i.test(String(item.originalDesc||'')))return 'opinion';
   }
   // Verified source-side facts outrank generic short social titles. Unreviewed or
   // merely inferred author labels must never acquire a product identity.
@@ -63,7 +87,7 @@ export function aiContentTopic(item) {
       /(?:\?|\b(?:outdated|obsolete|worth it|future of)\b|过时|取代)/iu.test(title) &&
       /\b(?:agentic|AI|LLM|ipynb|notebook|machine.learning)\b/iu.test(title))return "opinion";
   if (source==="simon-blog" && /^ttok(?:\s+v?\d[\w.]*)?$/iu.test(title))return "engineering";
-  if (/\b(?:Qwen[-\s]?(?:Image[-\s]?)?\d+(?:\.\d+)*(?:[-\s]?(?:Flash|Turbo|Pro|Next))?|GLM[-\s]?\d+(?:\.\d+)*(?:\s+Flash)?|Mistral\s+(?:Large|Medium|Small)\s+\d+(?:\.\d+)?|Llama\s*\d+(?:\.\d+)?|Youtu[-/]Parsing[-/]Omni)\b/iu.test(title))return "models";
+  if (/\b(?:Qwen[-\s]?(?:Image[-\s]?)?\d+(?:\.\d+)*(?:[-\s]?(?:Flash|Turbo|Pro|Next))?|MiniMax[-\s]?[MH]\d+(?:\.\d+)*(?:[-\s]?(?:Flash|Pro|Ultra|Image|Speech|Music))?|Kimi[-\s]?K\d+(?:\.\d+)*(?:[-\s]?(?:Pro|Flash))?|GLM[-\s]?\d+(?:\.\d+)*(?:\s+Flash)?|Mistral\s+(?:Large|Medium|Small)\s+\d+(?:\.\d+)?|Llama\s*\d+(?:\.\d+)?|Youtu[-/]Parsing[-/]Omni)\b/iu.test(title))return "models";
   if (/(?:\b\d[\d,.]*\s*(?:tok\/s|tokens?\/s|tok\/sec|tokens? per second)\b|prefill\b.{0,55}\b(?:tok|tokens)\/|\b(?:model|LLM|Qwen|GLM)\b.{0,50}\b(?:benchmark|eval|throughput)\b)/iu.test(title))return "research";
   // Technical prediction/forecasting and Ray-Ban product names are not opinions or bans.
   if (/leak|rumou?r|speculat|争议|泄露|爆料|传闻|观点|我认为|I think|(?:AI|Claude|人工智能).{0,35}(?:超越.{0,10}人类|取代|预测|will replace)|(?:predict|forecast).{0,35}(?:human|AGI|superintelligen)/iu.test(title)) return "opinion";
@@ -167,7 +191,7 @@ export function aiCuratedScore(item, now = Date.now()) {
   const source=meta(item).primarySource || "";
   const text=aiContentText(item), title=String(item.originalTitle || item.title || "");
   let score = aiContentTopic(item)==="other" ? -10 : 0;
-  if (/^(openai-|anthropic-|deepmind-|meta-ai-|mistral-|cohere-|qwen-blog|qwen-model-updates|gemini-blog|ai-vendor-|codex-releases|claude-code-releases)/u.test(source)) score+=8;
+  if (/^(openai-|anthropic-|deepmind-|meta-ai-|mistral-|cohere-|qwen-blog|qwen-model-updates|gemini-blog|minimax-blog|kimi-blog|ai-vendor-|codex-releases|claude-code-releases)/u.test(source)) score+=8;
   if (/发布|上线|开源|突破|launch|release|introduc|open.weights/iu.test(title)) score+=5;
   if(source==="github-ai-trending" && Number(item.todayStars)>0)score+=10;
   const rank=aiOriginalRank(item); if (rank) score+=Math.max(0,4-Math.log2(rank+1));

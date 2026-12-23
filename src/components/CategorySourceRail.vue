@@ -102,6 +102,7 @@
                 :href="directorySourceUrl(source)"
                 target="_blank"
                 rel="noopener noreferrer nofollow"
+                @click="openDirectorySource($event, source)"
               >
                 {{ copy.viewOfficialRanking }} <span aria-hidden="true">↗</span>
               </a>
@@ -142,6 +143,7 @@
               :href="entry.href"
               :target="linkTarget"
               rel="noopener noreferrer nofollow"
+              @click="openRailEntry($event, source, entry)"
             >
               <img
                 v-if="showStreamImages && entry.cover"
@@ -160,9 +162,11 @@
                 :badges="entry.suffixBadges"
               />
               <div class="category-story-card__content">
-                <div class="category-story-card__title">{{ entry.title }}</div>
+                <div class="category-story-card__title" :class="entry.resetTitleClasses">{{ entry.title }}</div>
+
                 <p v-if="entry.description">{{ entry.description }}</p>
-                <div class="category-story-card__meta">
+                <div class="category-story-card__meta" :class="{ 'has-reset': Boolean(entry.resetStatus) }">
+                  <AiResetStatusBadge v-if="entry.resetStatus" :status="entry.resetStatus" :vendor="entry.resetVendor" :locale="locale" />
                   <span
                     v-if="entry.rankingMeta?.primaryMetric"
                     class="category-story-card__primary-metric"
@@ -196,6 +200,8 @@ import { useI18n } from 'vue-i18n';
 import draggable from 'vuedraggable';
 import { Drag, Refresh } from '@icon-park/vue-next';
 import RankingBadgeGroup from '@/components/RankingBadgeGroup.vue';
+import AiResetStatusBadge from '@/components/AiResetStatusBadge.vue';
+import {aiQuotaResetStatus,aiQuotaResetTitleClasses,aiQuotaVendor} from '@/utils/aiQuotaReset.mjs';
 import RankingSplitControl from '@/components/RankingSplitControl.vue';
 import { getDirectoryOnlySourceDetails } from '@/config/directorySources';
 import { mainStore } from '@/store';
@@ -212,7 +218,7 @@ import {
 } from '@/utils/sourceSubtypes';
 import { getSourceDisplayLabel, getSourceSubtitleLabel, localizeSubtypeGroups } from '@/utils/sourceLabels';
 import { buildRankPath, getLocaleFromRoute, normalizeLocale } from '@/utils/locale';
-import { getSourceLogo, getSourceLogoFallback } from '@/utils/sourceLogos';
+import { getSourceLogo, applySourceLogoFallbackOnce } from '@/utils/sourceLogos';
 import { COVER_REFERRER_POLICY, getCoverDisplaySrc } from '@/utils/imageProxy';
 import { normalizeRankingBadges } from '@/utils/rankingBadges';
 import { useTrendsCatalogRevision } from '@/composables/useTrendsCatalogRevision';
@@ -220,6 +226,7 @@ import { DATA_REFRESH_EVENT } from '@/utils/dataRefresh';
 import { formatTime } from '@/utils/getTime';
 import { getRankingItemMeta } from '@/utils/rankingItemMeta';
 import { Fire } from '@icon-park/vue-next';
+import { useItemMockupTrigger } from '@/composables/useItemMockupTrigger';
 
 const props = defineProps({
   sources: { type: Array, default: () => [] },
@@ -228,6 +235,7 @@ const emit = defineEmits(['reorder']);
 
 const route = useRoute();
 const store = mainStore();
+const { openItemMockup } = useItemMockupTrigger();
 const showStreamImages = computed(() =>
   store.showImages !== false && store.showStreamImages !== false,
 );
@@ -429,6 +437,41 @@ const sourcePath = (source) =>
   buildRankPath(locale.value, source.name, sourceSubtype(source) || "");
 const directorySourceUrl = (source) =>
   getDirectoryOnlySourceDetails(source?.name)?.officialRankingUrl || "#";
+
+const openRailEntry = (event, source, entry) => {
+  const entries = sourceEntries(source);
+  const idx = entries.findIndex((candidate) => candidate.key === entry.key);
+  openItemMockup({
+    event,
+    item: entry,
+    items: entries.length ? entries : [entry],
+    activeIndex: idx >= 0 ? idx : 0,
+    sourceName: source?.name || "",
+    sourceLabel: entry?.sourceLabel || source?.name || "",
+    getSourceName: () => source?.name || "",
+    getSourceLabel: (candidate) => candidate?.sourceLabel || entry?.sourceLabel || source?.name || "",
+    getRank: (candidate, pos) => candidate?.rank || pos + 1,
+    getFallbackUrl: (candidate) => candidate?.href || "",
+    subtype: sourceSubtype(source),
+    extraMeta: { surface: "category-source-rail" },
+  });
+};
+
+const openDirectorySource = (event, source) => {
+  const url = directorySourceUrl(source);
+  if (!url || url === "#") return;
+  const label = getSourceDisplayLabel(source?.name, locale.value, source?.name);
+  openItemMockup({
+    event,
+    item: { title: label, url, desc: copy.value?.directoryDescription || "" },
+    items: [{ title: label, url, desc: copy.value?.directoryDescription || "" }],
+    activeIndex: 0,
+    sourceName: source?.name || "",
+    sourceLabel: label,
+    getFallbackUrl: () => url,
+    extraMeta: { surface: "category-source-rail-directory" },
+  });
+};
 const sourceUpdateTime = (source) => {
   void store.timeData;
   const value = sourceResult(source)?.updateTime;
@@ -489,7 +532,7 @@ const setSectionRef = (source, el) => {
   }
 };
 const handleLogoError = (event) => {
-  if (event.target) event.target.src = getSourceLogoFallback();
+  applySourceLogoFallbackOnce(event);
 };
 const coverSrc = (cover) => getCoverDisplaySrc(cover);
 const hideBrokenCover = (event) => {
@@ -585,6 +628,9 @@ const sourceEntries = (source) => {
         }),
         cover: item?.cover || "",
         href: item?.url || item?.mobileUrl || "",
+        resetStatus: aiQuotaResetStatus(item),
+        resetVendor: aiQuotaVendor(item),
+        resetTitleClasses: aiQuotaResetTitleClasses(item),
         suffixBadges: normalizeRankingBadges(item?.badges, 3).filter(
           (badge) => badge.placement !== "prefix",
         ),
@@ -983,6 +1029,25 @@ onBeforeUnmount(() => {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+.category-story-card:not(.has-cover) .category-story-card__title.is-quota-reset {
+  color: var(--ai-vendor-openai-ink);
+}
+.category-story-card:not(.has-cover) .category-story-card__title.is-quota-reset.is-vendor-antigravity {
+  background-image: var(--ai-vendor-antigravity-text-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+.category-story-card:not(.has-cover) .category-story-card__title.is-quota-reset.is-vendor-openai {
+  color: var(--ai-vendor-openai-ink);
+}
+.category-story-card:not(.has-cover) .category-story-card__title.is-quota-reset.is-vendor-claude {
+  color: var(--ai-vendor-claude-ink);
+}
+.category-story-card:not(.has-cover) .category-story-card__title.is-quota-reset.is-vendor-grok {
+  color: var(--ai-vendor-grok-ink);
+}
 .category-story-card:not(.has-cover) .category-story-card__title {
   -webkit-line-clamp: 3;
 }
@@ -1001,6 +1066,7 @@ onBeforeUnmount(() => {
   -webkit-line-clamp: 3;
 }
 .category-story-card__meta { display: flex; justify-content: space-between; gap: 8px; color: inherit; font-size: 10px; }
+.category-story-card__meta.has-reset{flex-wrap:wrap;align-items:center;gap:4px 8px}
 .category-story-card__context-meta { opacity: .74; }
 .category-story-card__primary-metric {
   display: inline-flex;

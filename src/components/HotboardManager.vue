@@ -122,11 +122,8 @@
         <section class="boards-panel" :style="managerGridStyle">
           <div class="manager-display-bar">
             <div class="manager-display-summary">
-              <div>
-                <strong>{{ copy.displayStrategy }}</strong>
-                <span>{{ currentLayoutSummary }}</span>
-              </div>
-              <n-tag size="small" :bordered="false">{{ currentContextLabel }}</n-tag>
+              <strong>{{ copy.displayStrategy }}</strong>
+              <span>{{ currentLayoutSummary }}</span>
             </div>
             <div class="manager-display-controls">
               <label class="manager-control">
@@ -143,35 +140,6 @@
                   @update:value="setActiveColumnCount"
                 />
               </label>
-              <label class="manager-control">
-                <span>{{ copy.pinned }}</span>
-                <n-switch v-model:value="store.showPinnedRankings" size="small" />
-              </label>
-            </div>
-            <div class="manager-cover-policy">
-              <div class="manager-cover-policy__head">
-                <div>
-                  <strong>{{ copy.covers }}</strong>
-                  <span>{{ copy.coversTip }}</span>
-                </div>
-                <n-switch v-model:value="store.showImages" size="small" />
-              </div>
-              <div class="manager-cover-policy__grid" :class="{ 'is-disabled': !store.showImages }">
-                <label
-                  v-for="option in coverOptions"
-                  :key="option.key"
-                  class="manager-cover-option"
-                  :class="{ 'is-current': option.key === currentCoverKey }"
-                >
-                  <span>{{ option.label }} <em v-if="option.key === currentCoverKey">{{ copy.current }}</em></span>
-                  <n-switch
-                    size="small"
-                    :value="store[option.field]"
-                    :disabled="!store.showImages"
-                    @update:value="(value) => (store[option.field] = value)"
-                  />
-                </label>
-              </div>
             </div>
           </div>
           <RankingProjectionControl :scope="selectedCategoryId === 'all' ? '__all__' : String(selectedCategoryId)" />
@@ -215,6 +183,13 @@
                     :value="element.show"
                     @update:value="(value) => setSourceVisible(element, value)"
                   />
+                </div>
+                <div
+                  v-if="scopedProjectionSummary(element)"
+                  class="board-projection-note"
+                  :title="scopedProjectionSummary(element)"
+                >
+                  {{ copy.projectedSubboards }}{{ scopedProjectionSummary(element) }}
                 </div>
                 <n-select
                   size="tiny"
@@ -312,14 +287,18 @@ import {
   sourceBelongsToCategory,
 } from "@/utils/categoryTree";
 import { getCategoryLabel } from "@/utils/locale";
-import { getSourceDisplayLabel } from "@/utils/sourceLabels";
-import { getSourceLogo, getSourceLogoFallback } from "@/utils/sourceLogos";
+import { getSourceDisplayLabel, getSubtypeLabel } from "@/utils/sourceLabels";
+import { getSourceLogo, applySourceLogoFallbackOnce } from "@/utils/sourceLogos";
 import { useI18n } from "vue-i18n";
 import { Drag } from "@icon-park/vue-next";
 import { BUILTIN_CATEGORIES } from "@/config/site-metadata.mjs";
 import { SOURCE_CATEGORY_PROJECTIONS } from "@/config/taxonomy-v3";
 import { getTrendsCatalogSources } from "@/utils/sourceSubtypes";
-import { useRoute } from "vue-router";
+import {
+  getCategoryScopedContentOptions,
+  sourceMatchesCategoryScope,
+} from "@/utils/categoryVariantScope";
+import { useTrendsCatalogRevision } from "@/composables/useTrendsCatalogRevision";
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -328,7 +307,7 @@ const props = defineProps({
 const emit = defineEmits(["update:show"]);
 const store = mainStore();
 const { locale } = useI18n({ useScope: "global" });
-const route = useRoute();
+const catalogRevision = useTrendsCatalogRevision();
 const columnOptions = [3, 4, 5].map((value) => ({ value, label: String(value) }));
 const activeColumnCount = computed(() =>
   store.compactMode ? Number(store.homeCompactColumns || 5) : Number(store.homeCardColumns || 4),
@@ -341,36 +320,10 @@ const setActiveColumnCount = (value) => {
 const managerGridStyle = computed(() => ({
   '--manager-grid-columns': String(activeColumnCount.value),
 }));
-const currentViewMode = computed(() =>
-  store.resolveCategoryViewMode(props.initialCategoryId || null),
-);
-const currentCoverKey = computed(() => {
-  if (/\/rank\//.test(route.path)) return 'detail';
-  return currentViewMode.value === 'stream' ? 'stream' : 'card';
-});
-const coverOptions = computed(() => [
-  { key: 'card', field: 'showCardImages', label: copy.value.cardCover },
-  { key: 'stream', field: 'showStreamImages', label: copy.value.streamCover },
-  { key: 'detail', field: 'showDetailImages', label: copy.value.detailCover },
-  { key: 'preview', field: 'showPreviewImages', label: copy.value.previewCover },
-]);
-const currentContextLabel = computed(() =>
-  currentCoverKey.value === 'detail'
-    ? copy.value.detailContext
-    : currentCoverKey.value === 'stream'
-      ? copy.value.streamContext
-      : copy.value.cardContext,
-);
-const currentCoverEnabled = computed(() => {
-  const option = coverOptions.value.find((item) => item.key === currentCoverKey.value);
-  return store.showImages !== false && option ? store[option.field] !== false : store.showImages !== false;
-});
 const currentLayoutSummary = computed(() =>
   [
-    currentContextLabel.value,
     store.compactMode ? copy.value.compactState : copy.value.regularState,
     `${activeColumnCount.value}${copy.value.columnUnit}`,
-    currentCoverEnabled.value ? copy.value.coverOn : copy.value.coverOff,
   ].join(' · '),
 );
 const selectedCategoryId = ref("all");
@@ -422,6 +375,7 @@ const COPY = {
     boards: "个榜单",
     search: "搜索榜单",
     assign: "分类归属",
+    projectedSubboards: "包含子榜：",
     unavailableTitle: "暂未开放",
     unavailableTip: "目录中已登记，但当前没有可公开读取的榜单数据",
     unavailableState: "未开放",
@@ -450,6 +404,7 @@ const COPY = {
     boards: "boards",
     search: "Search boards",
     assign: "Categories",
+    projectedSubboards: "Includes: ",
     unavailableTitle: "Not available yet",
     unavailableTip: "Registered in the directory, but no public ranking read surface is available",
     unavailableState: "Unavailable",
@@ -478,6 +433,7 @@ const COPY = {
     boards: "個榜單",
     search: "搜尋榜單",
     assign: "分類歸屬",
+    projectedSubboards: "包含子榜：",
     unavailableTitle: "暫未開放",
     unavailableTip: "已登記於來源目錄，但目前沒有可公開讀取的榜單資料",
     unavailableState: "未開放",
@@ -507,6 +463,7 @@ const COPY = {
     boards: "件",
     search: "ランキングを検索",
     assign: "カテゴリ所属",
+    projectedSubboards: "含むサブ一覧：",
     unavailableTitle: "未公開",
     unavailableTip: "ソース一覧には登録済みですが、公開ランキングの読み取り面はまだありません",
     unavailableState: "未公開",
@@ -536,6 +493,7 @@ const COPY = {
     boards: "개 목록",
     search: "목록 검색",
     assign: "분류 소속",
+    projectedSubboards: "포함 하위 목록: ",
     unavailableTitle: "아직 미공개",
     unavailableTip: "소스 디렉터리에는 등록되어 있지만 공개 랭킹 읽기 경로가 없습니다",
     unavailableState: "미공개",
@@ -626,18 +584,40 @@ const selectedCategoryLabel = computed(() =>
     ? localizedCategory(selectedCategory.value)
     : copy.value.allBoards,
 );
-const categoryCount = (category) =>
-  managerSources.value.filter((item) =>
-    sourceBelongsToCategory(item, category.id, store.categories),
+const categoryCount = (category) => {
+  catalogRevision.value;
+  return managerSources.value.filter((item) =>
+    sourceMatchesCategoryScope(item, category.id, store.categories),
   ).length;
+};
 const sourceLabel = (item) =>
   getSourceDisplayLabel(item.name, locale.value, item.label || item.name);
 const logoSrc = (name) => getSourceLogo(name);
 const handleLogoError = (event) => {
-  if (event.target) event.target.src = getSourceLogoFallback();
+  applySourceLogoFallbackOnce(event);
 };
 const sourceCategoryIds = (item) =>
   getSourceCategoryIds(item, store.categories);
+const scopedProjectionSummary = (item) => {
+  catalogRevision.value;
+  if (selectedCategoryId.value === "all" || item?.catalogUnavailable || item?.directoryOnly) {
+    return "";
+  }
+  const baseBelongs = sourceBelongsToCategory(
+    item,
+    selectedCategoryId.value,
+    store.categories,
+  );
+  if (baseBelongs) return "";
+  const labels = getCategoryScopedContentOptions(
+    item,
+    selectedCategoryId.value,
+    store.categories,
+  )
+    .map((option) => getSubtypeLabel(option, locale.value) || option.projectionLabel || option.label || option.value)
+    .filter(Boolean);
+  return [...new Set(labels)].join(" / ");
+};
 
 const flattenCategories = computed(() => {
   const sorted = store.categories.slice().sort((a, b) => a.order - b.order);
@@ -676,31 +656,37 @@ const parentOptionsForSelected = computed(() =>
 );
 
 const sourceMatchesManagerFilter = (item) => {
+  catalogRevision.value;
   const query = search.value.trim().toLowerCase();
   const categoryMatches =
     selectedCategoryId.value === "all" ||
-    sourceBelongsToCategory(
+    sourceMatchesCategoryScope(
       item,
       selectedCategoryId.value,
       store.categories,
     );
+  const projectionText = categoryMatches ? scopedProjectionSummary(item) : "";
   const searchMatches =
     !query ||
-    (sourceLabel(item) + " " + item.name).toLowerCase().includes(query);
+    `${sourceLabel(item)} ${item.name} ${projectionText}`
+      .toLowerCase()
+      .includes(query);
   return categoryMatches && searchMatches;
 };
 
-const filteredSources = computed(() =>
-  store.newsArr
+const filteredSources = computed(() => {
+  catalogRevision.value;
+  return store.newsArr
     .filter(sourceMatchesManagerFilter)
-    .sort((a, b) => a.order - b.order),
-);
+    .sort((a, b) => a.order - b.order);
+});
 
-const filteredUnavailableSources = computed(() =>
-  unavailableCatalogSources.value
+const filteredUnavailableSources = computed(() => {
+  catalogRevision.value;
+  return unavailableCatalogSources.value
     .filter(sourceMatchesManagerFilter)
-    .sort((a, b) => sourceLabel(a).localeCompare(sourceLabel(b), locale.value)),
-);
+    .sort((a, b) => sourceLabel(a).localeCompare(sourceLabel(b), locale.value));
+});
 
 const filteredManagerSourceCount = computed(
   () => filteredSources.value.length + filteredUnavailableSources.value.length,
@@ -807,8 +793,11 @@ const restoreDefaults = () => {
   border-radius: 16px;
   background: var(--n-color, #fff);
 }
+.hotboard-manager :deep(.n-card-content),
 .hotboard-manager :deep(.n-card__content) {
-  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
   min-height: 0;
   overflow: hidden;
 }
@@ -844,53 +833,49 @@ const restoreDefaults = () => {
 .manager-layout {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1 1 0;
   height: 100%;
   min-height: 0;
   max-height: none;
 }
 .category-panel {
+  min-height: 0;
   padding-right: 14px;
   border-right: 1px solid var(--n-border-color, rgba(127, 127, 127, 0.18));
-  overflow: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .boards-panel {
   min-width: 0;
   min-height: 0;
   padding-left: 16px;
-  overflow: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .manager-display-bar {
-  display: grid;
-  gap: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   margin-bottom: 12px;
-  padding: 10px;
+  padding: 8px 10px;
   border: 1px solid var(--n-border-color, rgba(127,127,127,.18));
   border-radius: 12px;
   background: var(--n-action-color, rgba(127,127,127,.04));
 }
 .manager-display-summary,
-.manager-display-controls,
-.manager-cover-policy__head,
-.manager-cover-option {
+.manager-display-controls {
   display: flex;
   align-items: center;
 }
-.manager-display-summary,
-.manager-cover-policy__head { justify-content: space-between; gap: 12px; }
-.manager-display-summary > div,
-.manager-cover-policy__head > div { display: grid; gap: 2px; min-width: 0; }
-.manager-display-summary span,
-.manager-cover-policy__head span { color: var(--n-text-color-3); font-size: 10px; }
+.manager-display-summary { gap: 8px; min-width: 0; }
+.manager-display-summary strong { font-size: 12px; }
+.manager-display-summary span { color: var(--n-text-color-3); font-size: 11px; }
 .manager-display-controls { gap: 8px; flex-wrap: wrap; }
-.manager-control { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 4px 7px; border: 1px solid var(--n-border-color); border-radius: 8px; font-size: 10px; }
-.manager-control--columns :deep(.n-select) { width: 72px; }
-.manager-cover-policy { display: grid; gap: 7px; padding-top: 8px; border-top: 1px solid var(--n-border-color); }
-.manager-cover-policy__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.manager-cover-policy__grid.is-disabled { opacity: .55; }
-.manager-cover-option { justify-content: space-between; gap: 7px; min-width: 0; min-height: 30px; padding: 5px 7px; border: 1px solid var(--n-border-color); border-radius: 8px; font-size: 10px; }
-.manager-cover-option.is-current { border-color: color-mix(in srgb, var(--n-primary-color) 38%, var(--n-border-color)); background: color-mix(in srgb, var(--n-primary-color) 8%, transparent); }
-.manager-cover-option span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.manager-cover-option em { margin-left: 4px; color: var(--n-primary-color); font-size: 8px; font-style: normal; font-weight: 700; }
+.manager-control { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 3px 8px; border: 1px solid var(--n-border-color); border-radius: 8px; font-size: 11px; }
+.manager-control--columns :deep(.n-select) { width: 68px; }
 .panel-toolbar,
 .boards-toolbar {
   margin-bottom: 12px;
@@ -1020,6 +1005,14 @@ const restoreDefaults = () => {
   font-size: 11px;
   line-height: 1.35;
 }
+.board-projection-note {
+  color: var(--n-text-color-3, #888);
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .board-main {
   min-width: 0;
   gap: 7px;
@@ -1052,7 +1045,6 @@ const restoreDefaults = () => {
   .board-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .manager-cover-policy__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {
   .hotboard-manager {
@@ -1076,8 +1068,7 @@ const restoreDefaults = () => {
     padding: 12px 0 0;
   }
   .board-grid { grid-template-columns: 1fr; }
-  .manager-cover-policy__grid { grid-template-columns: 1fr 1fr; }
-  .manager-display-summary { align-items: flex-start; }
+  .manager-display-bar { align-items: flex-start; }
   .board-search {
     width: 160px;
   }

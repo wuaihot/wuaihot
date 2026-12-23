@@ -15,29 +15,33 @@ const defaultLabels = {ithome:'热门榜',smzdm:'热门榜',linuxdo:'热门榜',
 const stripPeriod = label => String(label || '').replace(/^近(?:3|7|14|30)日/, '').replace(/\s*·\s*(?:今日|昨日|日榜|周榜|月榜|总榜|本周|三日)$/, '').replace(/(?:日榜|周榜|月榜)$/, '榜').replace(/月销榜$/, '销量榜').trim();
 export const describeRankingPeriod = (source, option = {}) => {
   const value = String(option.value || '');
+  const normalizedValue = value.toLowerCase().replace(/_/g, '-');
   const dimensions = option.dimensionValues || {};
-  let period = aliases[dimensions.period || dimensions.range];
+  const rawPeriod = String(dimensions.period || dimensions.range || '').trim().toLowerCase().replace(/_/g, '-');
+  let period = aliases[rawPeriod];
   let content = value;
   let label = String(option.label || value);
   if (period) {
     const other = Object.entries(dimensions).filter(([key])=>!['period','range'].includes(key));
-    content = other.length ? other.map(([key,v])=>`${key}:${v}`).join('|') : value.replace(/-(?:3d|7d|14d|30d|day|week|month)$/, '') || 'ranking';
+    content = other.length ? other.map(([key,v])=>`${key}:${v}`).join('|') : normalizedValue.replace(/-(?:three-days|today|yesterday|3d|7d|14d|30d|day|week|month|daily|weekly|monthly|all)$/, '') || 'ranking';
     label = stripPeriod(label);
   } else if (source === 'xiaohongshu') {
-    const match = value.match(/^(read|like|collect)-(3d|7d|14d|30d)$/);
+    const match = normalizedValue.match(/^(read|like|collect)-(3d|7d|14d|30d)$/);
     if (match) { content=match[1];period=match[2];label=stripPeriod(label); }
-  } else if (source === 'china-film-boxoffice' && ['realtime','annual','alltime'].includes(value)) {
-    content='film-boxoffice';period=value==='realtime'?'today':aliases[value];label='电影票房榜';
-  } else if (source === 'greasy-fork' && ['daily-installs','total-installs'].includes(value)) {
-    content='installs';period=value==='daily-installs'?'today':'alltime';label='安装榜';
+  } else if (source === 'china-film-boxoffice' && ['realtime','annual','alltime'].includes(normalizedValue)) {
+    content='film-boxoffice';period=normalizedValue==='realtime'?'today':aliases[normalizedValue];label='电影票房榜';
+  } else if (source === 'greasy-fork' && ['daily-installs','total-installs'].includes(normalizedValue)) {
+    content='installs';period=normalizedValue==='daily-installs'?'today':'alltime';label='安装榜';
   } else if (suffixSources.has(source)) {
-    const match = value.match(/^(.*)-(three-days|today|yesterday|day|week|month|daily|weekly|monthly|all)$/);
+    const match = normalizedValue.match(/^(.*)-(three-days|today|yesterday|day|week|month|daily|weekly|monthly|all)$/);
     if (match) {content=match[1];period=aliases[match[2]];label=stripPeriod(label);}
-    else if (source === 'github' && aliases[value]) {content='ranking';period=aliases[value];label=defaultLabels.github;}
-  } else if (source === 'super-deals' && /^(1h|3h|6h)$/.test(value)) {
-    content='hour-ranking';period=value;label='小时排行';
-  } else if (singleSources.has(source) && aliases[value]) {
-    content='ranking';period=aliases[value];label=defaultLabels[source];
+    else if (source === 'github' && aliases[normalizedValue]) {content='ranking';period=aliases[normalizedValue];label=defaultLabels.github;}
+  } else if (source === 'super-deals' && /^(1h|3h|6h)$/.test(normalizedValue)) {
+    content='hour-ranking';period=normalizedValue;label='小时排行';
+  } else if (source === 'smzdm' && ['1', '7', '30'].includes(normalizedValue)) {
+    content='ranking';period=normalizedValue==='1'?'today':normalizedValue==='7'?'week':'month';label=defaultLabels.smzdm;
+  } else if (singleSources.has(source) && aliases[normalizedValue]) {
+    content='ranking';period=aliases[normalizedValue];label=defaultLabels[source];
   }
   return {content, label:label || defaultLabels[source] || value, period:period || null};
 };

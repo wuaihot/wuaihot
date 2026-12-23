@@ -5,7 +5,7 @@
       handle=".model-board-drag-handle" :fallback-tolerance="8" :touch-start-threshold="8"
       ghost-class="model-board-ghost" chosen-class="model-board-chosen" @update:model-value="reorder">
       <template #item="{ element: key, index }">
-      <section :key="key" class="model-board-card" :data-model-board="key" :title="caption(key)+(board(key)?.version?' · '+board(key).version:'')">
+      <section :key="key" class="model-board-card" :data-model-board="key" :title="caption(key)+(board(key)?.version?' · '+board(key).version:'')+(key==='arena'&&board(key)?.sourceConfiguration==='text_style_control'?' · Style Control':'')">
         <header>
           <button type="button" class="model-board-drag-handle" :aria-label="(zh?'调整榜单顺序：':'Reorder board: ')+label(key)"
             :title="zh?'拖动排序；键盘左右方向键调整':'Drag to reorder; use left and right arrow keys'"
@@ -18,7 +18,7 @@
           <router-link class="model-board-open" :to="path(key)" :aria-label="(zh?'完整榜单：':'Full board: ')+label(key)">↗</router-link>
         </header>
         <div class="model-board-scroll" tabindex="0" :aria-label="label(key)" @keydown="scrollByKey"><n-scrollbar trigger="hover" @scroll="position=>onBoardScroll(key,position)"><ol>
-          <li v-for="(row,position) in rows(key)" :key="row.id || row.model || row.url || position"><span class="model-number">{{ row.rank || position+1 }}</span><div><a :href="row.url || board(key)?.url || ''" target="_blank" rel="noopener noreferrer" class="notranslate" translate="no">{{ row.model || row.originalTitle || row.title }}</a><div class="model-row-meta"><span>{{ rowMetric(row,key) }}</span><button v-if="row.evidence" type="button" :aria-expanded="open===key+position" @click="open=open===key+position?'':key+position">{{ zh?'依据':'Evidence' }} <DisclosureChevron :expanded="open===key+position" /></button></div><ul v-if="open===key+position" class="model-evidence"><li v-for="e in row.evidence" :key="e.source"><a :href="e.url" target="_blank" rel="noopener noreferrer">{{ e.label }} · #{{ e.originalRank }} · {{ e.model }}</a></li></ul></div></li>
+          <li v-for="(row,position) in rows(key)" :key="row.id || row.model || row.url || position"><span class="model-number">{{ row.rank || position+1 }}</span><div><a :href="row.url || board(key)?.url || ''" target="_blank" rel="noopener noreferrer" class="notranslate" translate="no" @click="openModelRow($event, key, row, position)">{{ row.model || row.originalTitle || row.title }}</a><div class="model-row-meta"><span :title="rowMetricTitle(row,key)">{{ rowMetric(row,key) }}</span><button v-if="row.evidence" type="button" :aria-expanded="open===key+position" @click="open=open===key+position?'':key+position">{{ zh?'依据':'Evidence' }} <DisclosureChevron :expanded="open===key+position" /></button></div><ul v-if="open===key+position" class="model-evidence"><li v-for="e in row.evidence" :key="e.source"><a :href="e.url" target="_blank" rel="noopener noreferrer" @click="openModelEvidence($event, row, e)">{{ e.label }} · #{{ e.originalRank }} · {{ e.model }}</a></li></ul></div></li>
           <li v-if="hasMore(key)" class="model-load-more"><button type="button" :disabled="Boolean(pageBusy[key])" @click="loadMore(key)">{{ pageBusy[key] ? (zh?'加载中…':'Loading…') : pageError[key] ? (zh?'重试加载':'Retry more') : (zh?'滚动加载更多':'Scroll for more') }}</button></li>
           <li v-if="!rows(key).length" class="model-empty">{{ loading || pending[key] ? (zh?'读取中…':'Loading…') : errors[key] || error || board(key)?.status==='failed' || key==='consensus' && payload && !payload.consensus?.length ? (zh?'暂时不可用，可重试':'Unavailable. Retry.') : (zh?'暂无匹配数据':'No matching data') }}</li>
         </ol></n-scrollbar></div>
@@ -44,13 +44,46 @@ import {normalizeRankingMetric} from '@/utils/rankingMetricSemantics.js';
 import {formatCompactMetric} from '@/utils/compactMetric.js';
 import {AI_MODEL_OPTIONS} from '@/config/ai-intake.js';
 import {MODEL_BOARD_INITIAL_ROWS,MODEL_BOARD_PAGE_SIZE} from '@/utils/aiModelBoardPaging.js';
+import {useItemMockupTrigger} from '@/composables/useItemMockupTrigger';
 const props=defineProps({locale:{type:String,default:'zh-CN'},themeStyle:{type:Object,default:()=>({})}});
+const {openItemMockup}=useItemMockupTrigger();
+const openModelRow=(event,key,row,position)=>{
+  const list=rows(key);
+  const srcName=key.includes('|')?key.split('|')[0]:'ai-model-board';
+  const srcLabel=label(key);
+  openItemMockup({
+    event,
+    item:{...row,title:row.model||row.originalTitle||row.title,url:row.url||board(key)?.url||''},
+    items:list.map(entry=>({...entry,title:entry.model||entry.originalTitle||entry.title,url:entry.url||board(key)?.url||''})),
+    activeIndex:position,
+    sourceName:srcName,
+    sourceLabel:srcLabel,
+    getRank:(entry,idx)=>entry.rank||idx+1,
+    getFallbackUrl:(entry)=>entry.url||board(key)?.url||'',
+    category:'ai',
+    extraMeta:{surface:'ai-model-explorer',boardKey:key},
+  });
+};
+const openModelEvidence=(event,row,evidence)=>{
+  if(!evidence?.url)return;
+  openItemMockup({
+    event,
+    item:{title:`${evidence.label} · ${evidence.model||row.model||row.title}`,url:evidence.url},
+    items:[{title:`${evidence.label} · ${evidence.model||row.model||row.title}`,url:evidence.url}],
+    activeIndex:0,
+    sourceName:evidence.source||'ai-model-board',
+    sourceLabel:evidence.label||evidence.source||'AI',
+    getFallbackUrl:()=>evidence.url,
+    category:'ai',
+    extraMeta:{surface:'ai-model-evidence'},
+  });
+};
 const defaults=DEFAULT_MODEL_BOARD_KEYS,storage='wuaihot-ai-model-cards-v1';
 const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const announcement=ref('');
 const zh=computed(()=>props.locale.startsWith('zh')),store=mainStore(),payload=ref(null),loading=ref(false),error=ref(false),extra=ref({}),pending=ref({}),errors=ref({}),open=ref(''),visibleLimits=ref({}),pageBusy=ref({}),pageError=ref({});let controller,generation=0;
 const options=computed(()=>[
- ...AI_MODEL_OPTIONS.map(o=>({...o,icon:getSourceLogo(o.value==='consensus'?'ai-model-board':o.value==='aa'?'artificialanalysis':o.value==='arena'?'arena-ai':['coding','reasoning','analysis'].includes(o.value)?'livebench':o.value),label:zh.value?o.label:({consensus:'Cross-board position',livebench:'LiveBench overall',coding:'LiveBench coding',reasoning:'LiveBench reasoning',analysis:'LiveBench analysis',aa:'Artificial Analysis',arena:'Arena preference'}[o.value])})),
+ ...AI_MODEL_OPTIONS.map(o=>({...o,icon:getSourceLogo(o.value==='consensus'?'ai-model-board':o.value==='aa'?'artificialanalysis':o.value==='arena'?'arena-ai':['coding','reasoning','analysis'].includes(o.value)?'livebench':o.value),label:zh.value?o.label:({consensus:'Cross-board position',livebench:'LiveBench 2.0 overall',coding:'LiveBench 2.0 coding',reasoning:'LiveBench 2.0 reasoning',analysis:'LiveBench 2.0 data analysis',aa:'Artificial Analysis',arena:'Arena preference'}[o.value])})),
  ...store.defaultNewsArr.filter(s=>(s.category==='AI' || s.category==='ai' || s.categoryIds?.some(id=>id==='ai' || id.startsWith('ai-'))) && !['ai-model-board','livebench','artificialanalysis','arena-ai'].includes(s.name)).flatMap(s=>{const variants=getSourceVariantOptions(s.name);return (variants.length?variants:[{value:'',label:''}]).map(v=>({value:s.name+'|'+v.value,icon:getSourceLogo(s.name),label:getSourceLabel(s.name,props.locale,s.label)+(v.label?' · '+v.label:'')}));})
 ]);
 const selections=ref((()=>{try{const saved=JSON.parse(localStorage.getItem(storage));return Array.isArray(saved)&&saved.length===4&&saved.every(key=>typeof key==='string')&&new Set(saved).size===4?saved:defaults.slice();}catch{return defaults.slice();}})());
@@ -83,7 +116,12 @@ const onBoardScroll=(key,position)=>{
   if(top+area.clientHeight>=area.scrollHeight-72)void loadMore(key);
 };
 const caption=key=>key==='consensus'?(zh.value?'同版本 · 各站最佳配置 · 位置指数':'Model versions · best settings · position index'):key==='arena'?(zh.value?'用户偏好 · 原榜顺序':'User preference · source order'):key==='aa'?(zh.value?'能力测试 · 原榜顺序':'Capability test · source order'):['livebench','coding','reasoning','analysis'].includes(key)?(zh.value?'独立能力测试 · 原始分数':'Independent capability test · original score'):(zh.value?'原始榜单 · 指标以来源为准':'Original ranking · source-defined metrics');
-const rowMetric=(row,key)=>{if(row.score!==null&&row.score!==undefined)return (key==='consensus'?(zh.value?'位置分 ':'Position '):(zh.value?'得分 ':'Score '))+Number(row.score).toFixed(1);const item=normalizeRankingMetric(row,key.split('|')[0]),metric=item.metric || item.displayMetric;return metric?.value!==undefined?formatCompactMetric(metric.value,props.locale)+' '+(metric.label || metric.kind):'';};
+const rowMetric=(row,key)=>{if(key==='arena'&&typeof row.arenaRating==='number'&&Number.isFinite(row.arenaRating))return (zh.value?'偏好评分 ':'Preference rating ')+row.arenaRating.toLocaleString(props.locale,{minimumFractionDigits:1,maximumFractionDigits:1});if(row.score!==null&&row.score!==undefined)return (key==='consensus'?(zh.value?'位置分 ':'Position '):(zh.value?'得分 ':'Score '))+Number(row.score).toFixed(1);const item=normalizeRankingMetric(row,key.split('|')[0]),metric=item.metric || item.displayMetric;return metric?.value!==undefined?formatCompactMetric(metric.value,props.locale)+' '+(metric.label || metric.kind):'';};
+const rowMetricTitle=(row,key)=>key==='arena'&&Number.isSafeInteger(row.arenaVotes)
+  ? (zh.value?'原榜投票 ':'Original votes ')+row.arenaVotes.toLocaleString(props.locale)+
+    ' · '+(board(key)?.version||'')+' · Arena / Hugging Face · CC BY 4.0'+
+    (board(key)?.sourceConfiguration==='text_style_control'?' · Style Control':'')
+  : '';
 const save=()=>{try{localStorage.setItem(storage,JSON.stringify(selections.value));}catch{/* Session-only preference. */}};
 const loadExtras=async()=>{const gen=generation;await Promise.all([...new Set(selections.value.filter(k=>k.includes('|')))].map(async key=>{if(extra.value[key] || pending.value[key])return;pending.value[key]=true;errors.value[key]=false;const [source,type]=key.split('|');try{const {result}=await getHotListsWithFallback(source,false,{type,locale:props.locale,translate_limit:0},{timeout:10000,silent:true});if(gen===generation){if(result?.code!==200 || !Array.isArray(result.data))throw Error();extra.value={...extra.value,[key]:result};}}catch{if(gen===generation)errors.value[key]=true;}finally{if(gen===generation)pending.value[key]=false;}}));};
 const choose=(index,key)=>{if(!options.value.some(o=>o.value===key)||selections.value.some((value,i)=>i!==index&&value===key))return;selections.value=selections.value.map((s,i)=>i===index?key:s);open.value='';save();void loadExtras();};

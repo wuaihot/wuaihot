@@ -5,18 +5,44 @@ const pendingRequests = new Map();
 
 // Cards and reader share one bounded queue; loading a large directory cannot flood the provider.
 const MAX_CONCURRENT_REQUESTS = 6;
+// Offscreen directory reads use at most five slots; the sixth stays available
+// to an explicitly prioritized visible source page during slow-provider bursts.
+const MAX_BACKGROUND_REQUESTS = MAX_CONCURRENT_REQUESTS - 1;
 let activeRequests = 0;
+let activeBackgroundRequests = 0;
 const requestQueue = [];
-const scheduleRankingRequest = task => new Promise((resolve,reject) => {
-  const run = () => {
-    activeRequests += 1;
-    Promise.resolve().then(task).then(resolve,reject).finally(() => {
-      activeRequests -= 1;
-      requestQueue.shift()?.();
+const safePriority = value => {
+  try {
+    const p = Number(typeof value === "function" ? value() : value);
+    return Number.isFinite(p) ? Math.max(0,Math.min(1000,p)) : 0;
+  } catch { return 0; }
+};
+const drainRankingQueue = () => {
+  while(activeRequests < MAX_CONCURRENT_REQUESTS && requestQueue.length){
+    let best=-1,bestScore=-1,bestForeground=false;
+    for(let i=0;i<requestQueue.length;i++){
+      const entry=requestQueue[i];
+      const priority=safePriority(entry.priority);
+      const foreground=priority>0;
+      if(!foreground && activeBackgroundRequests>=MAX_BACKGROUND_REQUESTS)continue;
+      // Re-evaluate live visibility at dispatch, with bounded queue aging.
+      const score=priority+Math.min(500,Math.floor((Date.now()-entry.queuedAt)/1000)*20);
+      if(score>bestScore){best=i;bestScore=score;bestForeground=foreground;}
+    }
+    if(best<0)break;
+    const entry=requestQueue.splice(best,1)[0];
+    activeRequests++;
+    if(!bestForeground)activeBackgroundRequests++;
+    Promise.resolve().then(entry.task).then(entry.resolve,entry.reject).finally(()=>{
+      activeRequests--;
+      if(!bestForeground)activeBackgroundRequests--;
+      drainRankingQueue();
     });
-  };
-  if (activeRequests < MAX_CONCURRENT_REQUESTS) run();
-  else requestQueue.push(run);
+  }
+};
+const scheduleRankingRequest = (task,priority=0) => new Promise((resolve,reject) => {
+  requestQueue.push({task,priority,resolve,reject,queuedAt:Date.now()});
+  drainRankingQueue();
 });
 
 const DEFAULT_TTL_MS = 5 * 60_000;
@@ -74,7 +100,7 @@ const startRankingRequest = ({
   cacheKey,
   pendingKey,
 }) => {
-  const request = scheduleRankingRequest(() => getHotListsWithFallback(source, isNew, params, options))
+  const request = scheduleRankingRequest(() => getHotListsWithFallback(source, isNew, params, options),options.priority)
     .then((response) => {
       if (isSuccessfulResponse(response) && !response.result.refreshFallback) {
         const cachedAt = Date.now();

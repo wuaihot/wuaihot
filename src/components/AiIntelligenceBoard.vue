@@ -14,7 +14,7 @@
         <div class="board-scroll" tabindex="0" role="region" :aria-label="lane.label+' · '+copy.scrollMore" @keydown="scrollByKey"><n-scrollbar trigger="hover" @scroll="trackVisible"><ol>
           <li v-if="!lane.items.length" class="board-empty">{{ copy.emptyLane }}</li>
           <li v-for="(item,index) in lane.items" :key="item.key" :data-ai-item="item.key" data-ai-area="board" :class="{'is-priority':item.emphasis}">
-            <span class="board-row-number" :data-rank="index+1" aria-hidden="true">{{ index+1 }}</span><a :href="item.url" target="_blank" rel="noopener noreferrer" :title="item.originalTitle">{{ item.title }}<AiSignalBadge v-if="item.emphasis" :kind="item.badgeKind" :label="item.emphasisLabel || copy.quotaMark" /><AiSignalBadge v-else-if="item.new" kind="new" :label="copy.freshMark" /><span aria-hidden="true"> ↗</span></a>
+            <span class="board-row-number" :data-rank="index+1" aria-hidden="true">{{ index+1 }}</span><a :href="item.url" target="_blank" rel="noopener noreferrer" :title="item.originalTitle" class="board-item-link" @click="openBoardItem($event, lane, item, index)"><span class="board-item-title" :class="item.badgeKind==='quota' ? item.resetTitleClasses : null">{{ item.title }}</span><AiResetStatusBadge v-if="item.emphasis && item.badgeKind === 'quota'" :status="item.resetStatus || 'declared'" :vendor="item.resetVendor" :locale="locale" /><AiSignalBadge v-else-if="item.emphasis" :kind="item.badgeKind" :label="item.emphasisLabel || copy.quotaMark" /><AiSignalBadge v-else-if="item.new" kind="new" :label="copy.freshMark" /><span aria-hidden="true" class="board-ext"> ↗</span></a>
             <div class="board-meta">
               <router-link v-if="item.rankingUrl" class="board-source" :to="item.rankingUrl" :title="item.sourceLabel">{{ item.sourceLabel }}</router-link><span v-else class="board-source" :title="item.sourceLabel">{{ item.sourceLabel }}</span>
               <span v-if="item.sourceAssociationLabel" class="board-source-association">{{ item.sourceAssociationLabel }}</span><AiMetric v-if="item.reasonCode !== 'growth'" :metric="item.metric" />
@@ -26,10 +26,10 @@
               <p v-if="item.published">{{ copy.published }} · {{ item.fullDate }}</p>
               <p v-if="item.updated">{{ copy.updatedReason }} · {{ item.updated }}</p>
               <p v-if="item.ranking && !item.crossPlatformEvidence?.length"><router-link :to="item.rankingUrl">{{ item.ranking }}</router-link></p>
-              <p v-for="source in item.crossPlatformEvidence" :key="source.source" class="board-ranked-proof"><router-link :to="source.rankingUrl">{{ source.label }} · #{{ source.rank }}</router-link><span v-if="source.metricText"> · {{ source.metricText }}</span> · <a :href="source.url" target="_blank" rel="nofollow noopener noreferrer">{{ copy.original }} ↗</a></p>
+              <p v-for="source in item.crossPlatformEvidence" :key="source.source" class="board-ranked-proof"><router-link :to="source.rankingUrl">{{ source.label }} · #{{ source.rank }}</router-link><span v-if="source.metricText"> · {{ source.metricText }}</span> · <a :href="source.url" target="_blank" rel="nofollow noopener noreferrer" @click="openProofUrl($event, source.url, item.title, source.source, source.label)">{{ copy.original }} ↗</a></p>
               <p v-if="item.crossPlatformEvidence?.length" class="board-ranked-proof-note">{{ item.crossPlatformNote }}</p>
               <p v-if="item.snapshot">{{ copy.snapshot }} · {{ item.snapshot }}</p>
-              <a v-if="!item.crossPlatformEvidence?.length" :href="item.url" target="_blank" rel="noopener noreferrer">{{ copy.original }} ↗</a><a v-if="item.officialReference" :href="item.officialReference.url" target="_blank" rel="noopener noreferrer">{{ copy.official }} · {{ item.officialReference.publisher }} ↗</a><a v-if="item.relatedUrl" :href="item.relatedUrl" target="_blank" rel="noopener noreferrer">{{ copy.related }} ↗</a>
+              <a v-if="!item.crossPlatformEvidence?.length" :href="item.url" target="_blank" rel="noopener noreferrer" @click="openBoardItem($event, lane, item, index)">{{ copy.original }} ↗</a><a v-if="item.officialReference" :href="item.officialReference.url" target="_blank" rel="noopener noreferrer" @click="openProofUrl($event, item.officialReference.url, item.title, item.source, item.officialReference.publisher)">{{ copy.official }} · {{ item.officialReference.publisher }} ↗</a><a v-if="item.relatedUrl" :href="item.relatedUrl" target="_blank" rel="noopener noreferrer" @click="openProofUrl($event, item.relatedUrl, item.title, item.source, item.sourceLabel)">{{ copy.related }} ↗</a>
             </div>
           </li>
         </ol></n-scrollbar></div>
@@ -43,12 +43,46 @@
 import { nextTick, ref } from 'vue';
 import draggable from 'vuedraggable';
 import AiMetric from './AiMetric.vue';
+import AiResetStatusBadge from './AiResetStatusBadge.vue';
 import AiSignalBadge from './AiSignalBadge.vue';
 import HoverMenuSelect from './HoverMenuSelect.vue';
 import DisclosureChevron from '@/components/ui/DisclosureChevron.vue';
-const props=defineProps({lanes:{type:Array,required:true},availableLanes:{type:Array,default:()=>[]},copy:{type:Object,required:true},themeStyle:{type:Object,default:()=>({})},loading:Boolean});
+import { useItemMockupTrigger } from '@/composables/useItemMockupTrigger';
+const props=defineProps({lanes:{type:Array,required:true},availableLanes:{type:Array,default:()=>[]},copy:{type:Object,required:true},themeStyle:{type:Object,default:()=>({})},loading:Boolean,locale:{type:String,default:'zh-CN'}});
 const emit=defineEmits(['reorder','replace-lane','select','browse','toggle-language']);
 const announcement=ref(''),openProof=ref({});
+const { openItemMockup } = useItemMockupTrigger();
+
+const openBoardItem = (event, lane, item, index) => {
+  const list = Array.isArray(lane?.items) && lane.items.length ? lane.items : [item];
+  openItemMockup({
+    event,
+    item,
+    items: list,
+    activeIndex: index,
+    getSourceName: (entry) => entry?.source || 'ai',
+    getSourceLabel: (entry) => entry?.sourceLabel || entry?.source || 'AI',
+    getRank: (entry, idx) => idx + 1,
+    getFallbackUrl: (entry) => entry?.url || '',
+    category: 'ai',
+    extraMeta: { surface: 'ai-intelligence-board', lane: lane?.key },
+  });
+};
+
+const openProofUrl = (event, url, title, sourceName, sourceLabel) => {
+  if (!url) return;
+  openItemMockup({
+    event,
+    item: { title, url },
+    items: [{ title, url }],
+    activeIndex: 0,
+    sourceName: sourceName || 'ai',
+    sourceLabel: sourceLabel || 'AI',
+    getFallbackUrl: () => url,
+    category: 'ai',
+    extraMeta: { surface: 'ai-board-proof' },
+  });
+};
 const laneOptions = current => props.availableLanes.map(choice => ({ value: choice.key, label: choice.label, disabled: choice.key !== current.key && props.lanes.some(lane => lane.key === choice.key) }));
 const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const reorder=lanes=>{emit('reorder',lanes.map(lane=>lane.key));announcement.value=props.copy.moved;};
@@ -88,8 +122,15 @@ const scrollByKey=event=>{
 .board-count{color:var(--board-muted);font-size:11px;font-weight:500;font-variant-numeric:tabular-nums;flex:none}.board-view-all{border:0;background:transparent;color:var(--board-muted);padding:6px 0 6px 2px;font:inherit;font-size:11px;white-space:nowrap;cursor:pointer;flex:none}.board-view-all:hover{color:var(--ai-action)}
 .board-scroll{flex:1;min-height:0;overflow:hidden;margin-right:-6px;padding-right:2px}.board-scroll :deep(.n-scrollbar-container){overscroll-behavior:contain}.board-scroll :deep(.n-scrollbar-content){padding-right:4px}ol{margin:0;padding:0;list-style:none}li{min-width:0;padding:4px 0;border-bottom:1px solid color-mix(in srgb,var(--ai-border) 65%,transparent)}li:last-child{border-bottom:0}
 li{position:relative;padding-left:20px}.board-row-number{position:absolute;left:0;top:5px;font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums;color:var(--board-muted)}
-li>a{font-size:var(--board-title-size);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;color:var(--ai-text);text-decoration:none;font-weight:550}
-li>a:hover{color:var(--ai-action)}li>a>span[aria-hidden]{font-size:10px;color:var(--ai-muted)}
+li>a{display:flex;align-items:flex-start;gap:4px;font-size:var(--board-title-size);line-height:1.4;color:var(--ai-text);text-decoration:none;font-weight:550}
+li>a .board-item-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;min-width:0;flex:1 1 auto}
+li>a .board-item-title.is-quota-reset{color:var(--ai-vendor-openai-ink);font-weight:600}
+li>a .board-item-title.is-quota-reset.is-vendor-antigravity{background-image:var(--ai-vendor-antigravity-text-gradient);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+li>a .board-item-title.is-quota-reset.is-vendor-openai{color:var(--ai-vendor-openai-ink)}
+li>a .board-item-title.is-quota-reset.is-vendor-claude{color:var(--ai-vendor-claude-ink)}
+li>a .board-item-title.is-quota-reset.is-vendor-grok{color:var(--ai-vendor-grok-ink)}
+li>a :deep(.ai-signal-badge){flex:none;margin-top:2px;margin-left:2px}
+li>a:hover{color:var(--ai-action)}li>a>.board-ext{flex:none;font-size:10px;color:var(--ai-muted);margin-top:3px}
 .board-new{display:inline-block;font-size:10px;line-height:1.6;border-radius:3px;padding:0 3px;margin-right:5px;background:color-mix(in srgb,var(--ai-action) 10%,transparent);color:var(--ai-action);vertical-align:1px;white-space:nowrap}
 .board-meta{display:flex;flex-wrap:nowrap;align-items:center;gap:2px 5px;min-width:0;font-size:var(--board-meta-size);line-height:1.3;color:var(--board-muted);margin-top:2px}
 .board-source{max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex-shrink:1;color:inherit;text-decoration:none}.board-source:hover{color:var(--ai-action)}

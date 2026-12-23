@@ -11,12 +11,12 @@
 </template>
 <script setup>
 import { computed, h } from 'vue';
-import { getSourceLogo, getSourceLogoFallback } from '@/utils/sourceLogos';
+import { getSourceLogo, applySourceLogoFallbackOnce } from '@/utils/sourceLogos';
 import NativeSelectShell from '@/components/ui/NativeSelectShell.vue';
 const props=defineProps({filter:{type:Object,required:true},hint:{type:String,default:''}});
 defineEmits(['change']);
 const clearLabel=computed(()=> (/[\u4e00-\u9fff]/.test(props.filter.label)?'清除 ':'Clear ')+props.filter.label);
-const onLogoError=event=>{event.target.src=getSourceLogoFallback();};
+const onLogoError=event=>{applySourceLogoFallbackOnce(event);};
 const sourceOptions=computed(()=>props.filter.options.map(option=>({...option,label:option.label+(option.count!==undefined?' · '+option.count:'')})));
 const renderSource=option=>h('span',{class:'ai-source-option',style:'display:flex;align-items:center;gap:6px;min-width:0;width:100%' },[
   option.value!=='all' ? h('img',{src:getSourceLogo(option.value),alt:'',style:'width:16px;height:16px;object-fit:contain;flex:none',onError:onLogoError}) : null,

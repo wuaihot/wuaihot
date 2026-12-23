@@ -211,6 +211,10 @@ export default defineConfig(async ({ mode }) => {
         buildVersion: buildDate,
       }),
       __PUBLIC_ASSET_VERSIONS__: JSON.stringify(publicAssetVersions),
+      __VERCEL_RUNTIME__: JSON.stringify(
+        process.env.VERCEL === "1" ||
+          loadEnv(mode, process.cwd())["VITE_ENABLE_VERCEL_SPEED_INSIGHTS"] === "true"
+      ),
     },
     plugins: [
       {
@@ -220,6 +224,14 @@ export default defineConfig(async ({ mode }) => {
             "/ico/favicon.png",
             versionPublicAsset("/ico/favicon.png")
           );
+        },
+      },
+      {
+        name: "wuaihot-preserve-entry-script-order",
+        apply: "build",
+        transformIndexHtml(html) {
+          // Vite regenerates the entry tag without custom attributes.
+          return html.replace('<script type="module" crossorigin', '<script data-cfasync="false" type="module" crossorigin');
         },
       },
       vue(),
@@ -312,6 +324,34 @@ export default defineConfig(async ({ mode }) => {
       terserOptions: {
         compress: {
           pure_funcs: ["console.log"],
+        },
+      },
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes("node_modules")) return undefined;
+            if (
+              /\/node_modules\/(naive-ui|vueuc|seemly|vooks|evtd|css-render|@css-render)\//.test(
+                id,
+              )
+            ) {
+              return "vendor-ui";
+            }
+            if (id.includes("/node_modules/@icon-park/")) {
+              return "vendor-icons";
+            }
+            if (id.includes("/node_modules/chinese-simple2traditional/")) {
+              return "vendor-cjk";
+            }
+            if (
+              /\/node_modules\/(vue|@vue|vue-router|pinia|pinia-plugin-persistedstate|vue-i18n|@intlify)\//.test(
+                id,
+              )
+            ) {
+              return "vendor-vue";
+            }
+            return undefined;
+          },
         },
       },
     },

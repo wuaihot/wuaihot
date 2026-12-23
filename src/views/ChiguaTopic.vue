@@ -138,6 +138,7 @@
                 :title="item.title"
                 target="_blank"
                 rel="noopener noreferrer"
+                @click="openChiguaItem($event, item, lane?.items || [item], index, 'chigua_lane')"
               >
                 <span>{{ item.title }}</span>
               </a>
@@ -209,6 +210,7 @@
                 :title="item.title"
                 target="_blank"
                 rel="noopener noreferrer"
+                @click="openChiguaItem($event, item, lane?.items || [item], index, 'chigua_sticky_lane')"
               ><span>{{ item.title }}</span></a>
               <RankingBadgeGroup
                 v-if="visibleRankingBadges(item).length"
@@ -332,7 +334,7 @@
             <div class="toolbar-primary">
               <div class="toolbar-title">
                 <h2>{{ copy.feedTitle }}</h2>
-                <span>{{ formatUpdated(result?.updateTime) }}</span>
+                <span>{{ result?.snapshotStale ? cachedLabel + " · " : "" }}{{ formatUpdated(result?.updateTime) }}</span>
               </div>
 
             </div>
@@ -371,6 +373,7 @@
                     :href="item.url"
                     target="_blank"
                     rel="noopener noreferrer"
+                    @click="openChiguaItem($event, item, pagedData, index, 'chigua_feed')"
                   >
                     <h3>{{ item.title }}</h3>
                   </a>
@@ -442,6 +445,7 @@
                             :href="confirmation.url"
                             target="_blank"
                             rel="noopener noreferrer"
+                            @click="openChiguaEvidence($event, confirmation)"
                           >{{ confirmation.title || evidenceLabel(confirmation) }}</a>
                           <strong v-else class="event-evidence-title">
                             {{ confirmation.title || evidenceLabel(confirmation) }}
@@ -580,6 +584,7 @@ import TopicLaneGrid from "@/components/TopicLaneGrid.vue";
 import RankingBadgeGroup from "@/components/RankingBadgeGroup.vue";
 import { Drag, Fire } from "@icon-park/vue-next";
 import { getTopicFeed } from "@/api";
+import { readSessionSnapshot, writeSessionSnapshot } from "@/utils/sessionSnapshotCache.mjs";
 import { CHIGUA_TOPIC_METADATA } from "@/config/site-metadata.mjs";
 import { DATA_REFRESH_EVENT } from "@/utils/dataRefresh";
 import { buildRankPath, getLocaleFromRoute, normalizeLocale } from "@/utils/locale";
@@ -606,6 +611,49 @@ import { useRoute, useRouter } from "vue-router";
 import { useContextSearch } from "@/composables/useContextSearch";
 import { useI18n } from "vue-i18n";
 import { mainStore } from "@/store";
+import { useItemMockupTrigger } from "@/composables/useItemMockupTrigger";
+
+const { openItemMockup } = useItemMockupTrigger();
+
+const openChiguaItem = (event, item, list, index, mode = "chigua_feed") => {
+  hideLanePreview();
+  openItemMockup({
+    event,
+    item,
+    items: list,
+    activeIndex: index,
+    getSourceName: (entry) => primarySource(entry) || "chigua",
+    getSourceLabel: (entry) => sourceLabel(entry),
+    getRank: (entry, idx) => entry?.rank || idx + 1,
+    category: "entertainment",
+    extraMeta: { surface: "chigua-topic", mode },
+  });
+};
+
+const openChiguaEvidence = (event, confirmation) => {
+  if (!confirmation?.url) return;
+  openItemMockup({
+    event,
+    item: {
+      title: confirmation.title || evidenceLabel(confirmation),
+      desc: confirmation.summary || "",
+      url: confirmation.url,
+    },
+    items: [
+      {
+        title: confirmation.title || evidenceLabel(confirmation),
+        desc: confirmation.summary || "",
+        url: confirmation.url,
+      },
+    ],
+    activeIndex: 0,
+    sourceName: confirmation.source || "chigua",
+    sourceLabel: evidenceLabel(confirmation),
+    getFallbackUrl: () => confirmation.url,
+    category: "entertainment",
+    extraMeta: { surface: "chigua-evidence" },
+  });
+};
 
 const route = useRoute();
 const router = useRouter();
@@ -921,6 +969,9 @@ const UI_COPY = {
   },
 };
 const ui = computed(() => UI_COPY[locale.value] || UI_COPY["zh-CN"]);
+const cachedLabel = computed(() => ({
+  "zh-CN": "缓存", "zh-TW": "快取", en: "Cached", ja: "キャッシュ", ko: "캐시",
+})[locale.value] || "Cached");
 const viewAllLabel = computed(() =>
   ({
     "zh-CN": "查看全部",
@@ -1825,6 +1876,7 @@ const normalizeTopicFeed = (feed) => {
     description: feed?.topic?.description || "",
     total: data.length,
     updateTime: feed?.generatedAt || new Date().toISOString(),
+    snapshotStale: Boolean(feed?.snapshotStale),
     dynamics: feed?.dynamics || null,
     data,
     dashboard: {
@@ -1841,15 +1893,25 @@ const normalizeTopicFeed = (feed) => {
   };
 };
 
+const CHIGUA_SNAPSHOT_KEY = "wuaihot-topic-snapshot-v1:chigua";
+
 const loadTopic = async (force = false) => {
   if (force) resetFeaturedLaneRenderLimits();
+  if (!force && !result.value) {
+    const cached = readSessionSnapshot(CHIGUA_SNAPSHOT_KEY, {
+      validate: (d) => Array.isArray(d?.data),
+    });
+    if (cached) result.value = cached;
+  }
   loading.value = true;
   loadError.value = "";
   try {
     const feed = await getTopicFeed("chigua", { limit: 160, maxRank: 80, minSources: 1, force });
-    result.value = normalizeTopicFeed(feed);
+    const normalized = normalizeTopicFeed(feed);
+    result.value = normalized;
+    writeSessionSnapshot(CHIGUA_SNAPSHOT_KEY, normalized);
   } catch (error) {
-    loadError.value = error?.message || "Failed to load";
+    if (!result.value) loadError.value = error?.message || "Failed to load";
   } finally {
     loading.value = false;
   }
@@ -2262,10 +2324,10 @@ watch(locale, () => void loadTopic(false));
   font-variant-numeric: tabular-nums;
   transition: background-color .18s ease, color .18s ease;
 }
-.event-lane-rank:is(.one, .two, .three) { font-size: 14px; font-weight: 820; }
-.event-lane-rank.one { color: #ea444d; }
-.event-lane-rank.two { color: #ed702d; }
-.event-lane-rank.three { color: #eead3f; }
+.event-lane-rank:is(.one, .two, .three) { font-size: 13px; font-weight: 750; color: #fff; }
+.event-lane-rank.one { background-color: #ea444d; }
+.event-lane-rank.two { background-color: #ed702d; }
+.event-lane-rank.three { background-color: #eead3f; }
 .event-lane-copy {
   position: relative;
   min-width: 0;

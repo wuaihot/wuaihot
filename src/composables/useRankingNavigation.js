@@ -63,6 +63,9 @@ export const useRankingNavigation = () => {
     [...tree.value, ...topicNodes.value, ...eventNodes.value].forEach(visit);
     return map;
   });
+  const visibleSourceIds = computed(() => new Set(store.newsArr
+    .filter(source => source.show)
+    .map(source => `source:${ALL_SCOPE}:${source.name}`)));
   const favorites = computed(() => preferences.favorites.map(item => index.value.get(item.id)).filter(Boolean));
   const currentNavigationPath = computed(() => {
     const root = index.value.get(`category:${scope.value}`);
@@ -127,8 +130,8 @@ export const useRankingNavigation = () => {
     }
     readerDomain.value = category?.id || ALL_SCOPE;
   };
-  watch(index, value => {
-    if (preferences.favoritesInitialized || !value.size) return;
+  watch(() => preferences.favoritesInitialized ? null : visibleSourceIds.value, value => {
+    if (!value?.size) return;
     const defaults = getDefaultNavigationFavorites(value);
     if (!defaults.length) return;
     preferences.favorites = defaults;
@@ -136,7 +139,7 @@ export const useRankingNavigation = () => {
   }, { immediate: true });
   const reset = () => {
     Object.assign(preferences, normalizeNavigationPreferences());
-    preferences.favorites = getDefaultNavigationFavorites(index.value);
+    preferences.favorites = getDefaultNavigationFavorites(visibleSourceIds.value);
     preferences.favoritesInitialized = true;
     navigationQuery.value = '';
     pageState.clear();

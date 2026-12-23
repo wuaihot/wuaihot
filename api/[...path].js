@@ -1,16 +1,34 @@
-import {handleAiSocial} from './_ai-social.js';
+import https from "node:https";
+import { Resolver } from "node:dns/promises";
+import { handleAiSocial } from './_ai-social.js';
+import { handleAiQuotaResets, handleAiQuotaWebhookTest } from './_ai-quota-resets.js';
+import { handleAiQuotaMcp } from './_ai-quota-mcp.js';
+import { handleGta6Radar } from './_gta6-radar.js';
+import { resolveMainstreamProxyTimeoutMs, isMainstreamProxyAdmissionDenial } from './_mainstream-proxy-timeout.js';
 import {handleAiOfficialPublications} from './_ai-official-publications.js';
 import { handleAiIntake } from './_ai-intake.js';
 import { handleAiModels } from './_ai-models.js';
+import {handleAiOfficialArena} from './_ai-arena-official.js';
+import {handleArenaOfficialCategory} from './_ai-arena-categories.js';
+import { handleAiLiveBench2 } from './_ai-livebench2.js';
 import { handleLolOfficial } from './_lol-official.js';
+import { handleWorldsLplSchedule } from './_worlds-lpl.js';
+import { handleWorldsSwissDraw } from './_worlds-swiss-draw.js';
+import { handleTrendsIntelligenceProxy } from "./_trends-intelligence.js";
 import { handleAiIntelligence } from "./_ai-intelligence.js";
-import { handleTrendsCatalogProxy, handleTrendsRankingProxy } from "./_trends-catalog.js";
+import { handleTrendsCatalogProxy, handleTrendsRankingProxy, handleTrendsEventProxy, handleTrendsTopicArchiveProxy, handleTrendsTopicProxy } from "./_trends-catalog.js";
+import { handleSearchApi } from "./_search.js";
 import { resolveProxiedImageContentType } from "./_image-content-type.js";
+import { handlePreviewProbe } from "./_preview-probe.js";
 import { protectTranslationTerms } from "./_translation-terms.js";
+import { translateReadableBodyWithEdge } from "./_edge-translate.js";
+import { restoreProductHuntTitles } from "../src/utils/productHuntTitleGuard.js";
 import {
   BILIBILI_CDN_FRESH_SECONDS,
   BILIBILI_CDN_STALE_SECONDS,
+  readBilibiliDiskEntry,
   resolveBilibiliCacheEntry,
+  writeBilibiliDiskEntry,
 } from "./_bilibili-cache.js";
 
 export const config = {
@@ -92,6 +110,13 @@ const IMAGE_PROXY_TIMEOUT_MS = 15000;
 const READABLE_TRANSLATION_PROXY_TIMEOUT_MS = 12000;
 const PUBLIC_API_FALLBACK_BASE_URL = process.env.INTERNAL_API_FALLBACK_BASE_URL || "";
 const PUBLIC_API_FALLBACK_PATHS = new Set([
+  // Existing first-party homepage rankings, verified readable from both
+  // legacy hosts. Recovered only on upstream outages, never admission denial.
+  "douyin",
+  "baidu",
+  "zhihu",
+  "toutiao",
+  "qq-news",
   // Independently readable ranking adapters; kept explicit for the Node function bundle.
   "sina-ai",
   "coolapk",
@@ -137,6 +162,13 @@ const PUBLIC_API_FALLBACK_PATHS = new Set([
   "nse",
   "global-indexes",
   "asx",
+  "ecb-news",
+  "hf-models",
+  "hf-papers",
+  "huggingface-blog",
+  "openai-news",
+  "openai-research",
+  "sec-news",
 ]);
 const TOPIC_CDN_CACHE_PATHS = new Set([
   "wool-topic",
@@ -144,8 +176,12 @@ const TOPIC_CDN_CACHE_PATHS = new Set([
   "chigua-topic",
   "ai-topic",
 ]);
-const TOPIC_CDN_FRESH_SECONDS = 30;
-const TOPIC_CDN_STALE_SECONDS = 120;
+const TOPIC_CDN_FRESH_SECONDS = 45;
+const TOPIC_CDN_STALE_SECONDS = 300;
+const TOPIC_PROXY_FRESH_MS = 45_000;
+const TOPIC_PROXY_STALE_MS = 4 * 3600_000;
+const topicProxyCache = new Map();
+const topicProxyInflight = new Map();
 
 const PUBLIC_API_FIRST_PATHS = new Set([
   "readable-translate",
@@ -175,7 +211,7 @@ const PUBLIC_API_FIRST_PATHS = new Set([
   "global-indexes",
 ]);
 const API_SUBTYPE_PATH_SOURCES = new Set([
-  "ai-model-board", "ai-official-intake", "livebench",
+  "ai-model-board", "ai-official-intake", "livebench", "livebench2",
   "artificialanalysis",
   "bilibili",
   "clawhub",
@@ -217,14 +253,21 @@ const BILIBILI_LINKS = {
   rank: `${BILIBILI_WEB_BASE_URL}/v/popular/rank/all`,
   music: `${BILIBILI_WEB_BASE_URL}/v/popular/music`,
 };
+const BILIBILI_SPI_URL = `${BILIBILI_API_BASE_URL}/x/frontend/finger/spi`;
+const BILIBILI_SPI_TTL_MS = 6 * 60 * 60 * 1000;
 const BILIBILI_COMMON_HEADERS = {
   Accept: "application/json",
   Referer: `${BILIBILI_WEB_BASE_URL}/`,
   "User-Agent":
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 wuaihot/1.0",
-  Cookie: "buvid3=00000000-0000-4000-8000-000000000000infoc",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
 };
-const BILIBILI_DIRECT_FETCH_ATTEMPTS = 3;
+const BILIBILI_DIRECT_FETCH_ATTEMPTS = 1;
+const BILIBILI_DIRECT_FETCH_TIMEOUT_MS = 2200;
+const BILIBILI_STALE_REFRESH_RACE_MS = 2000;
+const BILIBILI_MAINLAND_DNS_SERVERS = ["223.5.5.5", "119.29.29.29"];
+const BILIBILI_DOH_RESOLVE_URL = "https://dns.alidns.com/resolve";
+const BILIBILI_DNS_CACHE_TTL_MS = 10 * 60 * 1000;
+const BILIBILI_PINNED_IP_PREFER_MS = 15 * 60 * 1000;
 const ITHOME_XCVTS_URL = "https://api.xcvts.cn/api/hotlist/ithome";
 const ITHOME_OFFICIAL_RANK_URL = "https://m.ithome.com/rankm/";
 const ITHOME_DIRECT_FETCH_TIMEOUT_MS = 6000;
@@ -1222,25 +1265,33 @@ const normalizeBilibiliItems = (items = []) =>
   items.map((item, index) => {
     const stat = item?.stat || {};
     const ownerName = item?.owner?.name || item?.author || "";
-    const viewCount = formatBilibiliCount(stat.view);
-    const danmakuCount = formatBilibiliCount(stat.danmaku);
+    const viewRaw = stat.view ?? item?.play ?? item?.pts ?? item?.hot;
+    const danmakuRaw = stat.danmaku ?? item?.video_review;
+    const viewCount = formatBilibiliCount(viewRaw);
+    const danmakuCount = formatBilibiliCount(danmakuRaw);
+    const fallbackDesc = typeof item?.desc === "string" ? item.desc.trim() : "";
     const descParts = [
       ownerName,
       item?.tname,
       viewCount ? `播放 ${viewCount}` : "",
       danmakuCount ? `弹幕 ${danmakuCount}` : "",
     ].filter(Boolean);
-    const url = getBilibiliVideoUrl(item);
+    const url = item?.url && /^https?:\/\//i.test(item.url)
+      ? item.url
+      : getBilibiliVideoUrl(item);
+    const mobileUrl = item?.bvid
+      ? `https://m.bilibili.com/video/${item.bvid}`
+      : item?.mobileUrl || url;
     return {
-      id: String(item?.bvid || item?.aid || index + 1),
+      id: String(item?.bvid || item?.id || item?.aid || index + 1),
       title: decodeHtmlText(item?.title || ""),
-      desc: descParts.join(" · "),
-      hot: Number(stat.view) || Math.max(items.length - index, 0),
+      desc: descParts.length ? descParts.join(" · ") : fallbackDesc,
+      hot: Number(viewRaw) || Math.max(items.length - index, 0),
       timestamp: Number(item?.pubdate || item?.ctime)
         ? new Date(Number(item?.pubdate || item?.ctime) * 1000).toISOString()
-        : new Date().toISOString(),
+        : item?.timestamp || new Date().toISOString(),
       url,
-      mobileUrl: url,
+      mobileUrl,
       cover: normalizeBilibiliImage(item?.pic || item?.cover || ""),
     };
   });
@@ -1279,6 +1330,13 @@ const getBilibiliCacheStore = () => {
   return globalThis.__dailyhotBilibiliCache;
 };
 
+const getBilibiliInFlightStore = () => {
+  if (!globalThis.__dailyhotBilibiliInFlight) {
+    globalThis.__dailyhotBilibiliInFlight = new Map();
+  }
+  return globalThis.__dailyhotBilibiliInFlight;
+};
+
 const setBilibiliCacheHeaders = (res, { forceNoCache, cacheState }) => {
   if (forceNoCache) {
     res.setHeader("cache-control", "no-store");
@@ -1300,19 +1358,194 @@ const setBilibiliCacheHeaders = (res, { forceNoCache, cacheState }) => {
   res.setHeader("x-dailyhot-bilibili-cache", cacheState || `edge-${BILIBILI_CDN_FRESH_SECONDS}s`);
 };
 
-const fetchBilibiliJson = async (url, options = {}) => {
-  let lastError;
-  for (let attempt = 0; attempt < BILIBILI_DIRECT_FETCH_ATTEMPTS; attempt += 1) {
+const filterHealthyBilibiliIps = (ips = []) => {
+  const unique = [...new Set(ips.filter((ip) => /^\d+\.\d+\.\d+\.\d+$/.test(ip)))];
+  // 103.151.151.* (i.w.bilicdn1.com) blackholes TLS/HTTP traffic from overseas-DNS hosts.
+  const nonOverSeas = unique.filter((ip) => !ip.startsWith("103.151.151."));
+  return nonOverSeas.length ? nonOverSeas : unique;
+};
+
+const resolveBilibiliMainlandIps = async () => {
+  const cached = globalThis.__dailyhotBilibiliEdgeIps;
+  if (cached?.ips?.length && Date.now() - cached.cachedAt < BILIBILI_DNS_CACHE_TTL_MS) {
+    return cached.ips;
+  }
+
+  let resolved = [];
+  try {
+    const resolver = new Resolver();
+    resolver.setServers(BILIBILI_MAINLAND_DNS_SERVERS);
+    resolved = await Promise.race([
+      resolver.resolve4("api.bilibili.com"),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("Bilibili DNS timeout")), 800)
+      ),
+    ]);
+  } catch {
+    resolved = [];
+  }
+
+  if (!resolved.length) {
     try {
-      const response = await fetchWithTimeout(url, {
+      const dohRes = await fetchWithTimeout(
+        `${BILIBILI_DOH_RESOLVE_URL}?name=api.bilibili.com&type=A`,
+        { method: "GET", headers: { Accept: "application/json" } },
+        900,
+      );
+      if (dohRes.ok) {
+        const dohPayload = await dohRes.json();
+        resolved = (dohPayload?.Answer || [])
+          .filter((ans) => Number(ans?.type) === 1 && ans?.data)
+          .map((ans) => String(ans.data).trim());
+      }
+    } catch {
+      resolved = [];
+    }
+  }
+
+  const healthyIps = filterHealthyBilibiliIps(resolved);
+  if (healthyIps.length) {
+    globalThis.__dailyhotBilibiliEdgeIps = { ips: healthyIps, cachedAt: Date.now() };
+  }
+  return healthyIps;
+};
+
+const fetchJsonWithPinnedIp = (targetUrl, ip, headers, timeoutMs) =>
+  new Promise((resolve, reject) => {
+    const parsedUrl = new URL(targetUrl);
+    const req = https.request(
+      {
+        hostname: parsedUrl.hostname,
+        port: parsedUrl.port || 443,
+        path: `${parsedUrl.pathname}${parsedUrl.search}`,
         method: "GET",
         headers: {
+          ...headers,
+          "Accept-Encoding": "identity",
+        },
+        servername: parsedUrl.hostname,
+        lookup: (_hostname, options, callback) => {
+          if (typeof options === "function") {
+            return options(null, ip, 4);
+          }
+          if (options?.all) {
+            return callback(null, [{ address: ip, family: 4 }]);
+          }
+          return callback(null, ip, 4);
+        },
+      },
+      (res) => {
+        let body = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          body += chunk;
+        });
+        res.on("end", () => {
+          if (res.statusCode < 200 || res.statusCode >= 300) {
+            reject(new Error(`Bilibili pinned ${res.statusCode}`));
+            return;
+          }
+          try {
+            resolve(JSON.parse(body));
+          } catch (error) {
+            reject(error);
+          }
+        });
+      },
+    );
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error(`Bilibili pinned timeout after ${timeoutMs}ms`));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+
+const fetchBilibiliRawJson = async (url, headers, timeoutMs) => {
+  const fetchPinned = async () => {
+    const ips = await resolveBilibiliMainlandIps();
+    if (!ips.length) throw new Error("No mainland Bilibili IPs resolved");
+    let lastError;
+    for (const ip of ips.slice(0, 2)) {
+      try {
+        return await fetchJsonWithPinnedIp(url, ip, headers, timeoutMs);
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError;
+  };
+
+  const fetchDirect = async () => {
+    const response = await fetchWithTimeout(
+      url,
+      { method: "GET", headers },
+      timeoutMs,
+    );
+    if (!response.ok) throw new Error(`Bilibili ${response.status}`);
+    return await response.json();
+  };
+
+  const preferPinned =
+    Number(globalThis.__dailyhotBilibiliPreferPinnedIpUntil || 0) > Date.now();
+  if (preferPinned) {
+    try {
+      return await fetchPinned();
+    } catch {
+      return await fetchDirect();
+    }
+  }
+
+  try {
+    return await fetchDirect();
+  } catch (directError) {
+    globalThis.__dailyhotBilibiliPreferPinnedIpUntil =
+      Date.now() + BILIBILI_PINNED_IP_PREFER_MS;
+    try {
+      return await fetchPinned();
+    } catch {
+      throw directError;
+    }
+  }
+};
+
+const resolveBilibiliCookie = async () => {
+  const cached = globalThis.__dailyhotBilibiliSpi;
+  if (cached && cached.cookie && Date.now() - cached.cachedAt < BILIBILI_SPI_TTL_MS) {
+    return cached.cookie;
+  }
+  try {
+    const payload = await fetchBilibiliRawJson(
+      BILIBILI_SPI_URL,
+      BILIBILI_COMMON_HEADERS,
+      900,
+    );
+    const b3 = payload?.data?.b_3;
+    const b4 = payload?.data?.b_4 || "";
+    if (b3) {
+      const cookie = `buvid3=${b3}${b4 ? `; buvid4=${b4}` : ""}`;
+      globalThis.__dailyhotBilibiliSpi = { cookie, cachedAt: Date.now() };
+      return cookie;
+    }
+  } catch {
+    // Fallback to cookie-less direct request when SPI lookup fails.
+  }
+  return "";
+};
+
+const fetchBilibiliJson = async (url, options = {}) => {
+  let lastError;
+  const spiCookie = await resolveBilibiliCookie();
+  for (let attempt = 0; attempt < BILIBILI_DIRECT_FETCH_ATTEMPTS; attempt += 1) {
+    try {
+      const payload = await fetchBilibiliRawJson(
+        url,
+        {
           ...BILIBILI_COMMON_HEADERS,
+          ...(spiCookie ? { Cookie: spiCookie } : {}),
           ...(options.referer ? { Referer: options.referer } : {}),
         },
-      });
-      if (!response.ok) throw new Error(`Bilibili ${response.status}`);
-      const payload = await response.json();
+        BILIBILI_DIRECT_FETCH_TIMEOUT_MS,
+      );
       if (payload?.code !== 0) {
         throw new Error(`Bilibili API code ${payload?.code ?? "unknown"}`);
       }
@@ -1320,7 +1553,7 @@ const fetchBilibiliJson = async (url, options = {}) => {
     } catch (error) {
       lastError = error;
       if (attempt < BILIBILI_DIRECT_FETCH_ATTEMPTS - 1) {
-        await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+        await new Promise((resolve) => setTimeout(resolve, 150 * (attempt + 1)));
       }
     }
   }
@@ -1345,33 +1578,91 @@ const fetchBilibiliWeeklyItems = async () => {
   };
 };
 
-const fetchBilibiliItems = async (type) => {
-  if (type === "weekly") return fetchBilibiliWeeklyItems();
-
-  const urlMap = {
-    all: `${BILIBILI_API_BASE_URL}/x/web-interface/popular?pn=1&ps=50`,
-    history: `${BILIBILI_API_BASE_URL}/x/web-interface/popular/precious?page_size=50&page=1`,
-    rank: `${BILIBILI_API_BASE_URL}/x/web-interface/ranking/v2?rid=0&type=all&web_location=333.934`,
-    music: `${BILIBILI_API_BASE_URL}/x/web-interface/ranking/v2?rid=3&type=all&web_location=333.934`,
-  };
-  const payload = await fetchBilibiliJson(urlMap[type] || urlMap.all, {
-    referer: type === "rank" || type === "music" ? BILIBILI_RANK_REFERER : undefined,
-  });
+const fetchBilibiliBackupRanking = async (type) => {
+  const rid = type === "music" ? "3" : "0";
+  const url = `${BILIBILI_API_BASE_URL}/x/web-interface/ranking?rid=${rid}&type=all`;
+  const payload = await fetchBilibiliRawJson(
+    url,
+    BILIBILI_COMMON_HEADERS,
+    BILIBILI_DIRECT_FETCH_TIMEOUT_MS,
+  );
+  if (payload?.code !== 0 || !Array.isArray(payload?.data?.list) || !payload.data.list.length) {
+    throw new Error(`Bilibili backup code ${payload?.code ?? "unknown"}`);
+  }
   return {
-    items: payload?.data?.list || [],
+    items: payload.data.list,
     updateTime: new Date().toISOString(),
   };
 };
 
-const fetchBilibiliRanking = async (type, { forceNoCache = false } = {}) => {
-  const cache = getBilibiliCacheStore();
-  const cached = cache.get(type);
-  if (!forceNoCache) {
-    const fresh = resolveBilibiliCacheEntry(cached);
-    if (fresh?.freshness === "fresh") return { ...fresh.value, cacheState: "memory-fresh" };
-  }
+const fetchBilibiliInternalProxy = async (type) => {
+  const baseUrl = String(process.env.INTERNAL_API_BASE_URL || "").replace(/\/$/, "");
+  if (!baseUrl) throw new Error("INTERNAL_API_BASE_URL not configured");
+  const rid = type === "music" ? "3" : "0";
+  const targetUrl = `${baseUrl}/bilibili?type=${rid}`;
+  const proxyToken = process.env.INTERNAL_PROXY_TOKEN;
+  const response = await fetchWithTimeout(
+    targetUrl,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        ...(proxyToken ? { "x-internal-proxy-token": proxyToken } : {}),
+      },
+    },
+    2400,
+  );
+  if (!response.ok) throw new Error(`Bilibili internal proxy ${response.status}`);
+  const payload = await response.json();
+  const items = Array.isArray(payload?.data) ? payload.data : [];
+  if (!items.length) throw new Error("Bilibili internal proxy response is empty");
+  return {
+    items,
+    updateTime: payload?.updateTime || new Date().toISOString(),
+  };
+};
 
+const fetchBilibiliItems = async (type) => {
   try {
+    if (type === "weekly") return await fetchBilibiliWeeklyItems();
+
+    const urlMap = {
+      all: `${BILIBILI_API_BASE_URL}/x/web-interface/popular?pn=1&ps=50`,
+      history: `${BILIBILI_API_BASE_URL}/x/web-interface/popular/precious?page_size=50&page=1`,
+      rank: `${BILIBILI_API_BASE_URL}/x/web-interface/ranking/v2?rid=0&type=all&web_location=333.934`,
+      music: `${BILIBILI_API_BASE_URL}/x/web-interface/ranking/v2?rid=3&type=all&web_location=333.934`,
+    };
+    const payload = await fetchBilibiliJson(urlMap[type] || urlMap.all, {
+      referer: type === "rank" || type === "music" ? BILIBILI_RANK_REFERER : undefined,
+    });
+    const list = payload?.data?.list || [];
+    if (!list.length) throw new Error(`Bilibili ${type} primary returned empty`);
+    return {
+      items: list,
+      updateTime: new Date().toISOString(),
+    };
+  } catch (primaryError) {
+    if (type === "all" || type === "rank" || type === "music") {
+      try {
+        return await fetchBilibiliBackupRanking(type);
+      } catch {
+        // Fall through to internal proxy fallback when configured.
+      }
+    }
+    if (process.env.INTERNAL_API_BASE_URL) {
+      return await fetchBilibiliInternalProxy(type);
+    }
+    throw primaryError;
+  }
+};
+
+const refreshBilibiliRanking = (type) => {
+  const inFlight = getBilibiliInFlightStore();
+  if (inFlight.has(type)) {
+    return inFlight.get(type);
+  }
+  const cache = getBilibiliCacheStore();
+  const promise = (async () => {
     const result = await fetchBilibiliItems(type);
     const response = buildBilibiliResponse({
       type,
@@ -1380,7 +1671,62 @@ const fetchBilibiliRanking = async (type, { forceNoCache = false } = {}) => {
     });
     if (!response.data.length) throw new Error(`Bilibili ${type} response has no usable items`);
     cache.set(type, { cachedAt: Date.now(), value: response });
+    writeBilibiliDiskEntry(type, cache.get(type));
     return { ...response, cacheState: "direct" };
+  })().finally(() => {
+    if (inFlight.get(type) === promise) {
+      inFlight.delete(type);
+    }
+  });
+  inFlight.set(type, promise);
+  return promise;
+};
+
+const fetchBilibiliRanking = async (type, { forceNoCache = false } = {}) => {
+  const cache = getBilibiliCacheStore();
+  let cached = cache.get(type);
+  if (!cached) {
+    const diskCached = readBilibiliDiskEntry(type);
+    if (diskCached) {
+      cache.set(type, diskCached);
+      cached = diskCached;
+    }
+  }
+  if (!forceNoCache) {
+    const fresh = resolveBilibiliCacheEntry(cached);
+    if (fresh?.freshness === "fresh") return { ...fresh.value, cacheState: "memory-fresh" };
+  }
+
+  const refreshPromise = refreshBilibiliRanking(type);
+  if (!forceNoCache) {
+    const staleEntry = resolveBilibiliCacheEntry(cached, { allowStale: true });
+    if (staleEntry) {
+      let raceTimer = null;
+      try {
+        return await Promise.race([
+          refreshPromise,
+          new Promise((_, reject) => {
+            raceTimer = setTimeout(
+              () => reject(new Error("Bilibili stale refresh race timeout")),
+              BILIBILI_STALE_REFRESH_RACE_MS,
+            );
+          }),
+        ]);
+      } catch (error) {
+        refreshPromise.catch(() => {});
+        console.warn(`Bilibili ${type} slow refresh; serving ${staleEntry.freshness} cache`, error);
+        return {
+          ...staleEntry.value,
+          cacheState: "memory-stale",
+        };
+      } finally {
+        if (raceTimer) clearTimeout(raceTimer);
+      }
+    }
+  }
+
+  try {
+    return await refreshPromise;
   } catch (error) {
     const fallback = resolveBilibiliCacheEntry(cached, { allowStale: true });
     if (fallback) {
@@ -2800,6 +3146,8 @@ const redirectToPublicApiFallback = (pathValue, query, res) => {
   return true;
 };
 
+// A genuine 401/403/404 is an admission/identity result, not an outage.
+const cannotFailOverProxyStatus = (status) => [401, 403, 404].includes(status);
 const getProxyBaseUrlCandidates = (pathValue, baseUrl) => {
   const preferPublicApi = PUBLIC_API_FIRST_PATHS.has(pathValue);
   const candidates = preferPublicApi
@@ -2813,20 +3161,32 @@ const fetchProxyTarget = async ({
   req,
   body,
   proxyToken,
+  pathValue,
   timeoutMs = 0,
+  omitCredentials = false,
 }) => {
   const response = await fetch(targetUrl, {
     method: req.method,
     headers: {
       Accept: "application/json",
       "Content-Type": req.headers["content-type"] || "application/json",
-      Authorization: req.headers.authorization || "",
+      Authorization: omitCredentials ? "" : (req.headers.authorization || ""),
       "User-Agent": "wuaihot-Internal-Proxy/1.0",
-      ...(proxyToken ? { "X-Internal-Proxy-Token": proxyToken } : {}),
+      ...(!omitCredentials && proxyToken ? { "X-Internal-Proxy-Token": proxyToken } : {}),
     },
     body,
     ...(timeoutMs > 0 ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
   });
+  // An admission denial can carry a slow or non-JSON challenge body.
+  // Do not let reading it time out and falsely enter the fallback catch path.
+  // Never forward private response body/challenge details to public clients.
+  if (isMainstreamProxyAdmissionDenial(pathValue, response.status)) {
+    // A denied HTML challenge body is intentionally not consumed, so cancel
+    // the response stream to free its upstream connection without waiting.
+    void response.body?.cancel().catch(() => undefined);
+    return { response, contentType: "application/json; charset=utf-8",
+      text: JSON.stringify({ code: response.status, message: "API proxy upstream denied request" }) };
+  }
   const contentType = response.headers.get("content-type") || "application/json";
   const text = await response.text();
   return { response, contentType, text };
@@ -3048,14 +3408,28 @@ export default async function handler(req, res) {
     return;
   }
 
+  if (await handleWorldsLplSchedule({ req, res, pathValue })) return;
+  if (await handleWorldsSwissDraw({ req, res, pathValue })) return;
   if (await handleLolOfficial({ req, res, pathValue })) return;
   if (await handleAiSocial({ req, res, pathValue })) return;
+  if (await handleAiQuotaResets({ req, res, pathValue })) return;
+  if (await handleAiQuotaMcp({ req, res, pathValue, readBodyFn: readBody })) return;
+  if (await handleAiQuotaWebhookTest({ req, res, pathValue, readBodyFn: readBody })) return;
+  if (await handleGta6Radar({ req, res, pathValue })) return;
   if (await handleAiOfficialPublications({ req, res, pathValue })) return;
   if (await handleAiIntake({ req, res, pathValue })) return;
   if (await handleAiModels({ req, res, pathValue })) return;
+  if (await handleAiOfficialArena({ req, res, pathValue })) return;
+  if (await handleArenaOfficialCategory({ req, res, pathValue })) return;
+  if (await handleAiLiveBench2({ req, res, pathValue })) return;
   if (await handleAiIntelligence({ req, res, pathValue })) return;
   if (await handleTrendsCatalogProxy({ req, res, pathValue })) return;
   if (await handleTrendsRankingProxy({ req, res, pathValue })) return;
+  if (await handleTrendsEventProxy({ req, res, pathValue })) return;
+  if (await handleTrendsTopicArchiveProxy({ req, res, pathValue })) return;
+  if (await handleTrendsTopicProxy({ req, res, pathValue })) return;
+  if (await handleSearchApi({ req, res, pathValue })) return;
+  if (await handleTrendsIntelligenceProxy({ req, res, pathValue })) return;
 
   const body = await readBody(req);
   const readableTranslationProtection =
@@ -3066,6 +3440,11 @@ export default async function handler(req, res) {
 
   if (pathValue === "image-proxy") {
     await handleImageProxy(req, res);
+    return;
+  }
+
+  if (pathValue === "preview-probe") {
+    await handlePreviewProbe(req, res);
     return;
   }
 
@@ -3133,45 +3512,149 @@ export default async function handler(req, res) {
   const proxyBaseUrlCandidates = hasProxyConfig
     ? getProxyBaseUrlCandidates(pathValue, baseUrl)
     : getProxyBaseUrlCandidates(pathValue, PUBLIC_API_FALLBACK_BASE_URL);
-  let proxyResult;
 
-  for (const candidateBaseUrl of proxyBaseUrlCandidates) {
-    try {
-      const result = await fetchProxyTarget({
-        targetUrl: buildProxyTargetUrl(candidateBaseUrl, pathValue, req.query),
-        req,
-        body: proxyBody,
-        proxyToken,
-        timeoutMs:
-          pathValue === "readable-translate"
-            ? READABLE_TRANSLATION_PROXY_TIMEOUT_MS
-            : 0,
-      });
-      const isJson = result.contentType.includes("application/json");
-      let readableTranslationUnavailable = false;
-      if (pathValue === "readable-translate" && isJson && result.response.ok) {
-        try {
-          readableTranslationUnavailable =
-            JSON.parse(result.text)?.success === false;
-        } catch {
-          readableTranslationUnavailable = true;
+  const isTopicCacheable =
+    req.method === "GET" &&
+    TOPIC_CDN_CACHE_PATHS.has(pathValue) &&
+    normalizeQueryValue(req.query.cache, "true") !== "false";
+
+  const topicCacheKey = isTopicCacheable
+    ? `${pathValue}:${hasProxyConfig ? baseUrl : "public"}:${JSON.stringify(
+        Object.entries(req.query || {})
+          .filter(([k]) => !["path", "cache", "_"].includes(k))
+          .sort(([a], [b]) => a.localeCompare(b)),
+      )}`
+    : "";
+
+  const fetchUpstreamProxyOnce = async () => {
+    for (const candidateBaseUrl of proxyBaseUrlCandidates) {
+      try {
+        const result = await fetchProxyTarget({
+          targetUrl: buildProxyTargetUrl(candidateBaseUrl, pathValue, req.query),
+          req,
+          body: proxyBody,
+          proxyToken,
+          pathValue,
+          // Never forward the site's private proxy credentials to its public
+          // legacy fallback host. Only the configured primary uses the token.
+          omitCredentials: Boolean(PUBLIC_API_FALLBACK_BASE_URL &&
+            candidateBaseUrl === PUBLIC_API_FALLBACK_BASE_URL),
+          timeoutMs:
+            pathValue === "readable-translate"
+              ? READABLE_TRANSLATION_PROXY_TIMEOUT_MS
+              : resolveMainstreamProxyTimeoutMs(pathValue, {
+                  method: req.method,
+                  isPublicFallback: Boolean(PUBLIC_API_FALLBACK_BASE_URL &&
+                    candidateBaseUrl === PUBLIC_API_FALLBACK_BASE_URL),
+                  hasAlternative: proxyBaseUrlCandidates.length > 1,
+                }),
+        });
+        const isJson = result.contentType.includes("application/json");
+        let readableTranslationUnavailable = false;
+        if (pathValue === "readable-translate" && isJson && result.response.ok) {
+          try {
+            readableTranslationUnavailable =
+              JSON.parse(result.text)?.success === false;
+          } catch {
+            readableTranslationUnavailable = true;
+          }
         }
-      }
-      const shouldTryNext =
-        PUBLIC_API_FALLBACK_PATHS.has(pathValue) &&
-        proxyBaseUrlCandidates[proxyBaseUrlCandidates.length - 1] !== candidateBaseUrl &&
-        (!isJson || !result.response.ok || readableTranslationUnavailable);
+        const shouldTryNext =
+          PUBLIC_API_FALLBACK_PATHS.has(pathValue) &&
+          proxyBaseUrlCandidates[proxyBaseUrlCandidates.length - 1] !== candidateBaseUrl &&
+          !cannotFailOverProxyStatus(result.response.status) &&
+          !isMainstreamProxyAdmissionDenial(pathValue, result.response.status) &&
+          (!isJson || !result.response.ok || readableTranslationUnavailable);
 
-      if (!shouldTryNext) {
-        proxyResult = result;
-        break;
+        if (!shouldTryNext) {
+          return result;
+        }
+      } catch {
+        // Try the public fallback below for supported ranking sources.
       }
-    } catch {
-      // Try the public fallback below for supported ranking sources.
     }
+    return null;
+  };
+
+  let proxyResult;
+  if (isTopicCacheable) {
+    const cached = topicProxyCache.get(topicCacheKey);
+    const age = cached ? Date.now() - cached.at : Infinity;
+    const refreshTopic = () => {
+      if (topicProxyInflight.has(topicCacheKey)) return topicProxyInflight.get(topicCacheKey);
+      const task = fetchUpstreamProxyOnce()
+        .then((resData) => {
+          if (resData?.response?.ok && resData.contentType?.includes("application/json")) {
+            topicProxyCache.set(topicCacheKey, {
+              at: Date.now(),
+              status: resData.response.status,
+              contentType: resData.contentType,
+              text: resData.text,
+            });
+            if (topicProxyCache.size > 32) {
+              topicProxyCache.delete(topicProxyCache.keys().next().value);
+            }
+          }
+          return resData;
+        })
+        .finally(() => topicProxyInflight.delete(topicCacheKey));
+      topicProxyInflight.set(topicCacheKey, task);
+      return task;
+    };
+
+    if (cached && age < TOPIC_PROXY_FRESH_MS) {
+      res.status(cached.status);
+      res.setHeader("content-type", cached.contentType);
+      res.setHeader(
+        "cache-control",
+        `public, max-age=15, s-maxage=${TOPIC_CDN_FRESH_SECONDS}, stale-while-revalidate=${TOPIC_CDN_STALE_SECONDS}`,
+      );
+      res.setHeader(
+        "vercel-cdn-cache-control",
+        `public, max-age=${TOPIC_CDN_FRESH_SECONDS}, stale-while-revalidate=${TOPIC_CDN_STALE_SECONDS}`,
+      );
+      res.setHeader("x-dailyhot-topic-cache", "node-hit");
+      res.send(cached.text);
+      return;
+    }
+
+    if (cached && age < TOPIC_PROXY_STALE_MS) {
+      void refreshTopic().catch(() => {});
+      res.status(cached.status);
+      res.setHeader("content-type", cached.contentType);
+      res.setHeader("cache-control", "public, max-age=10, stale-while-revalidate=60");
+      res.setHeader("x-dailyhot-topic-cache", "node-stale");
+      res.send(cached.text);
+      return;
+    }
+
+    proxyResult = await refreshTopic();
+  } else {
+    proxyResult = await fetchUpstreamProxyOnce();
   }
 
+  const tryReadableEdgeFallback = async () => {
+    if (pathValue !== "readable-translate" || req.method !== "POST") return false;
+    try {
+      const edgePayload = await translateReadableBodyWithEdge(proxyBody);
+      if (!edgePayload?.success) return false;
+      const serialized = JSON.stringify(edgePayload);
+      const restored = readableTranslationProtection
+        ? readableTranslationProtection.restoreResponse(serialized)
+        : serialized;
+      res.status(200);
+      res.setHeader("content-type", "application/json; charset=utf-8");
+      res.setHeader("cache-control", "no-store");
+      res.setHeader("x-dailyhot-translate-fallback", "edge");
+      res.send(restored);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   if (!proxyResult) {
+    if (await tryReadableEdgeFallback()) return;
     if (pathValue === "clawhub") {
       sendLocalizedClawHubUnavailable(req, res, "ClawHub upstream unavailable");
       return;
@@ -3191,6 +3674,17 @@ export default async function handler(req, res) {
 
   const { response, contentType, text } = proxyResult;
   if (!contentType.includes("application/json")) {
+    if (pathValue === "readable-translate" && (await tryReadableEdgeFallback())) return;
+    // A terminal non-JSON authorization/rate-limit result is an admission
+    // decision, never an outage that permits an HTTP 307 to a public mirror.
+    if (cannotFailOverProxyStatus(response.status) ||
+        isMainstreamProxyAdmissionDenial(pathValue, response.status)) {
+      res.status(response.status).json({
+        code: response.status,
+        message: "API proxy upstream denied request",
+      });
+      return;
+    }
     if (pathValue === "clawhub") {
       sendLocalizedClawHubUnavailable(
         req,
@@ -3211,6 +3705,19 @@ export default async function handler(req, res) {
     });
     return;
   }
+  if (pathValue === "readable-translate") {
+    let upstreamFailed = !response.ok;
+    if (!upstreamFailed) {
+      try {
+        upstreamFailed = JSON.parse(text)?.success === false;
+      } catch {
+        upstreamFailed = true;
+      }
+    }
+    if (upstreamFailed && (await tryReadableEdgeFallback())) {
+      return;
+    }
+  }
   res.status(response.status);
   res.setHeader("content-type", contentType);
   if (
@@ -3224,7 +3731,10 @@ export default async function handler(req, res) {
       res.setHeader("vercel-cdn-cache-control", "no-store");
       res.setHeader("x-dailyhot-topic-cache", "bypass");
     } else {
-      res.setHeader("cache-control", "public, max-age=0, must-revalidate");
+      res.setHeader(
+        "cache-control",
+        `public, max-age=15, s-maxage=${TOPIC_CDN_FRESH_SECONDS}, stale-while-revalidate=${TOPIC_CDN_STALE_SECONDS}`,
+      );
       res.setHeader(
         "vercel-cdn-cache-control",
         `public, max-age=${TOPIC_CDN_FRESH_SECONDS}, stale-while-revalidate=${TOPIC_CDN_STALE_SECONDS}`,
@@ -3242,11 +3752,18 @@ export default async function handler(req, res) {
       return;
     } catch {}
   }
-  const responseText =
+  let responseText =
     pathValue === "readable-translate" &&
     response.ok &&
     readableTranslationProtection
       ? readableTranslationProtection.restoreResponse(text)
       : text;
+  if (pathValue === "producthunt-ai" && response.ok && req.method === "GET") {
+    try {
+      responseText = JSON.stringify(restoreProductHuntTitles(JSON.parse(responseText)));
+    } catch {
+      // Preserve non-ranking upstream JSON without changing other providers.
+    }
+  }
   res.send(responseText);
 }

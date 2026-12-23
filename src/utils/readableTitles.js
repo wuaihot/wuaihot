@@ -325,7 +325,7 @@ export const translateReadableTitles = async (
         return await enqueueLocaleRequest(normalizedLocale, async () => {
           const translatedMap = new Map();
           const preferClient =
-            clientTranslationAllowed &&
+            ALLOW_CLIENT_READABLE_TRANSLATION &&
             CLIENT_FIRST_TRANSLATION_LOCALES.has(normalizedLocale);
 
           if (preferClient) {
@@ -409,8 +409,8 @@ export const enhanceReadableResultTitles = async (
 
   const translatedMap = await translateReadableTitles(sourceTexts, normalizedLocale, {
     priority,
-    // Fixed public esports news needs the raw fallback after term protection.
-    allowClientFallback: sourceName === "lolesports-news",
+    // Fall back to client-side Edge translation if backend translation is unavailable.
+    allowClientFallback: true,
     allowRawFallback: sourceName === "lolesports-news",
   });
   if (sourceName === "lolesports-news" && normalizedLocale === "zh-CN") {

@@ -51,6 +51,39 @@ export function parseDatedPublicationCards(html,feed,now=Date.now()) {
     seen.add(url);rows.push({url,title:title.slice(0,500),desc:text(body.match(/<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1]).slice(0,1000),publishedAt:calendar,feedUrl:feed.url,source:feed.source,sourceLabel:feed.name});
     if(rows.length>=100)break;
   }
+  if(rows.length)return rows;
+  // New Anthropic newsroom cards put <time> in an article sibling of
+  // the title link. The old anchor-only parser consequently returned zero.
+  // Pair only metadata within the SAME official article, never dates from
+  // unrelated navigation or the page-wide "Latest news" heading.
+  for(const [,article] of html.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/gi)){
+    const date=text(article.match(/<time\b[^>]*>([\s\S]*?)<\/time>/i)?.[1]);
+    const parts=date.match(/^([A-Za-z]{3,9})\s+(\d{1,2}),\s*(\d{4})$/);
+    const month=parts?['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(parts[1].slice(0,3).toLowerCase()):-1;
+    if(!parts||month<0)continue;
+    const calendar=parts[3]+'-'+String(month+1).padStart(2,'0')+'-'+parts[2].padStart(2,'0');
+    const published=aiTime(calendar,now);
+    const title=text(article.match(/<h[2-6]\b[^>]*>([\s\S]*?)<\/h[2-6]>/i)?.[1]);
+    if(!published||!title)continue;
+    const links=[...article.matchAll(/<a\b([^>]+)>/gi)]
+      .map(([,a])=>decode(a.match(/href=[\"']([^\"']+)[\"']/i)?.[1]))
+      .filter(href=>href&&!/^\/news\/(?:announcements|research|policy|company|press)$/.test(href));
+    let url='';
+    for(const href of links){
+      try{
+        const normalized=aiCanonicalUrl(new URL(href,feed.url).href);
+        if(normalized&&feed.hosts.includes(new URL(normalized).hostname)){
+          url=normalized;break;
+        }
+      }catch{}
+    }
+    if(!url||seen.has(url))continue;
+    seen.add(url);
+    const desc=text(article.match(/<h[2-6]\b[^>]*>[\s\S]*?<\/h[2-6]>[\s\S]*?<p\b[^>]*>([\s\S]*?)<\/p>/i)?.[1]).slice(0,1000);
+    rows.push({url,title:title.slice(0,500),desc,publishedAt:calendar,
+      feedUrl:feed.url,source:feed.source,sourceLabel:feed.name});
+    if(rows.length>=100)break;
+  }
   return rows;
 }
 async function readFeed(response) {

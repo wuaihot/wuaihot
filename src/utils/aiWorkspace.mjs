@@ -46,7 +46,7 @@ export function readAiQuery(query = {}) {
     lens: AI_LENSES.includes(lens) ? lens : "all",
     category: text(query.category, "all"), source: text(query.source, "all"),
     board: [...AI_PRECISION_LANES,"technical"].includes(first(query.board)) ? first(query.board) : "all",
-    time: AI_READER_WINDOWS.includes(first(query.time)) ? first(query.time) : "24h",
+    time: AI_READER_WINDOWS.includes(first(query.time)) ? first(query.time) : "all",
     sort: ["smart", "resonance", "latest"].includes(sort) ? sort : "smart",
     confirmed: first(query.confirmed) === "1",
     page: Number.isFinite(page) && page > 0 ? page : 1,
@@ -58,7 +58,7 @@ export function buildAiQuery(current = {}, patch = {}) {
   const result = { ...current };
   for (const key of ["lens", "category", "source", "board", "time", "sort", "confirmed", "page", "size"]) delete result[key];
   for (const key of ["lens", "category", "source", "board"]) if (state[key] !== "all") result[key] = state[key];
-  if (state.time !== "24h") result.time = state.time;
+  if (state.time !== "all") result.time = state.time;
   if (state.sort !== "smart") result.sort = state.sort;
   if (state.confirmed) result.confirmed = "1";
   if (state.page > 1) result.page = String(state.page);

@@ -63,3 +63,17 @@ The surrounding dark/cream surface colors remain site-authored League-style UI c
 - cream: `#f0e6d2`
 
 Only the two gold values above are described as directly observed Riot client-asset colors; the reviewed position icons are no longer shipped by this project, and none of these values are presented as a Worlds 2026 brand guide.
+
+## BLG S16 World Championship celebration hero assets (2026-11-21)
+
+After Bilibili Gaming (BLG) won the 2026 League of Legends World Championship (S16) in Brooklyn on November 14, 2026—completing a historic four-series gauntlet over LCK seeds (`BLG 2–0 HLE` in Swiss Round 5, `BLG 3–0 DK` in Quarterfinals, `BLG 3–1 T1` in Semifinals breaking T1/Faker's Worlds BO5 undefeated streak against LPL, and `BLG 3–1 GEN` in the Grand Final)—the Worlds 2026 Event Hub Hero was updated with the user-prepared championship celebration crops:
+
+- Upstream editorial reference:
+  - Article: https://lol.qq.com/news/detail.shtml?docid=2073746607360656592
+  - Cover image: https://k6.tgl.qq.com/lol/cover/20261115/667b6df083d5536beb84fa808102c079_1794698082.jpg
+- Bundled derivatives (prepared and cropped for PC and mobile viewports in `www.wpzyh.com`):
+  - `blg-championship-hero-desktop.webp`: `1920 × 768`, `222,174` bytes, SHA-256 `d6669a1d4e71bb39ab31d8b51630ede41e0df60b3e434cbd970e8c2931b184e2` (PC `object-fit: contain` with 3.5% horizontal / 3% vertical edge-feathering mask and sampled royal-blue edge-extension fallback `#0933fd` / `#304eeb` / `#3753ee` / `#546ef0`).
+  - `blg-championship-hero-mobile.webp`: `1104 × 768`, `150,736` bytes, SHA-256 `e494a9aeaa634cdcf63edb3a6d1a6587663924d04d1dda155128333a93448f42` (mobile `<= 767px` responsive crop).
+  - `blg-championship-hero.webp`: `1920 × 1080`, `294,262` bytes, SHA-256 `cbd5d3f5a4f19dd644c365117d0cd1851ea7ecec60c58e65895c7fed7de63f1f` (full-frame high-DPI fallback).
+  - `blg-logo.png`: `22,151` bytes, SHA-256 `86bec7c42ffac90feac3555e2e15741660d734f1168715e88cbc8cbd2404dfe1` (official LoL Esports BLG team crest from `https://static.lolesports.com/teams/1682322954525_Bilibili_Gaming_logo_20211.png`).
+- Championship roster depicted: `ON / VIPER / KNIGHT / BIN / XUN / FLANDRE`.

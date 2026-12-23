@@ -22,7 +22,7 @@
 import { computed, nextTick, ref } from 'vue';
 import { useThemeVars } from 'naive-ui';
 import { useRankingNavigation } from '@/composables/useRankingNavigation';
-import { getSourceLogo, getSourceLogoFallback } from '@/utils/sourceLogos';
+import { getSourceLogo, applySourceLogoFallbackOnce } from '@/utils/sourceLogos';
 import { getSourceDisplayLabel } from '@/utils/sourceLabels';
 const { locale, favorites, nodeLocation, navigate, toggleFavorite, moveFavorite } = useRankingNavigation();
 const emit = defineEmits(['navigate']);
@@ -49,7 +49,7 @@ const labels = {
 const copy = computed(() => Object.fromEntries(['saved','sort','done','remove','empty','up','down'].map((key,i)=>[key,(labels[locale.value] || labels.en)[i]])));
 const labelFor = node => node.kind === 'rank' ? getSourceDisplayLabel(node.sourceName, locale.value) + ' · ' + node.label : node.label;
 const titleFor = node => labelFor(node);
-const logoError = event => { event.target.src = getSourceLogoFallback(); };
+const logoError = event => { applySourceLogoFallbackOnce(event); };
 const follow = (event, node) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return; event.preventDefault(); navigate(node); emit('navigate'); };
 </script>
 <style scoped>

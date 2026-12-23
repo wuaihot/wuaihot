@@ -7,6 +7,41 @@
     <n-h6 v-if="showsDisplay" id="settings-base" prefix="bar">
       {{ t("settings.baseSection") }}
     </n-h6>
+    <n-card v-if="showsDisplay" class="set-item full">
+      <div class="top">
+        <div class="name">
+          <n-text class="text">{{ t("settings.mobileMockupPreview") }}</n-text>
+          <n-text class="tip" :depth="3">
+            {{ t("settings.mobileMockupPreviewTip") }}
+          </n-text>
+        </div>
+        <n-switch v-model:value="mobileMockupPreview" :round="false" />
+      </div>
+    </n-card>
+    <n-card
+      v-if="showsDisplay"
+      class="set-item full"
+      :class="{ 'is-conditional-secondary': mobileMockupPreview }"
+    >
+      <div class="top">
+        <div class="name">
+          <n-text class="text">{{ t("settings.linkOpenType") }}</n-text>
+          <n-text class="tip" :depth="3">
+            {{
+              mobileMockupPreview
+                ? t("settings.linkOpenTypePreviewHint")
+                : t("settings.linkOpenTypeDirectHint")
+            }}
+          </n-text>
+        </div>
+        <n-select
+          class="set"
+          :show-checkmark="false"
+          v-model:value="linkOpenType"
+          :options="linkOptions"
+        />
+      </div>
+    </n-card>
     <n-card v-if="showsDisplay" class="set-item full appearance-setting">
       <div class="top">
         <div class="name">
@@ -31,28 +66,125 @@
     <n-card v-if="showsDisplay" class="set-item">
       <div class="top">
         <div class="name">
-          <n-text class="text">{{ t("settings.linkOpenType") }}</n-text>
-          <n-text class="tip" :depth="3">
-            {{ t("settings.linkOpenTypeTip") }}
-          </n-text>
-        </div>
-        <n-select
-          class="set"
-          :show-checkmark="false"
-          v-model:value="linkOpenType"
-          :options="linkOptions"
-        />
-      </div>
-    </n-card>
-    <n-card v-if="showsDisplay" class="set-item">
-      <div class="top">
-        <div class="name">
           <n-text class="text">{{ t("settings.headerFixed") }}</n-text>
           <n-text class="tip" :depth="3">
             {{ t("settings.headerFixedTip") }}
           </n-text>
         </div>
         <n-switch v-model:value="headerFixed" :round="false" />
+      </div>
+    </n-card>
+    <n-card v-if="showsDisplay" class="set-item">
+      <div class="top">
+        <div class="name">
+          <n-text class="text">{{ t("settings.compactMode") }}</n-text>
+          <n-text class="tip" :depth="3">
+            {{ t("settings.compactModeTip") }}
+          </n-text>
+        </div>
+        <n-switch v-model:value="compactMode" :round="false" />
+      </div>
+    </n-card>
+    <n-card v-if="showsDisplay" class="set-item">
+      <div class="top">
+        <div class="name">
+          <n-text class="text">{{ t("settings.showPinnedRankings") }}</n-text>
+          <n-text class="tip" :depth="3">
+            {{ t("settings.showPinnedRankingsTip") }}
+          </n-text>
+        </div>
+        <n-switch v-model:value="showPinnedRankings" :round="false" />
+      </div>
+    </n-card>
+    <n-card v-if="showsDisplay" class="set-item full home-columns-setting">
+      <div class="top">
+        <div class="name">
+          <n-text class="text">{{ t("settings.homeColumns") }}</n-text>
+          <n-text class="tip" :depth="3">
+            {{ t("settings.homeColumnsTip") }}
+          </n-text>
+        </div>
+        <div class="home-columns-controls">
+          <label class="home-columns-item">
+            <span>{{ t("settings.homeCardColumns") }}</span>
+            <n-select
+              size="small"
+              :show-checkmark="false"
+              v-model:value="homeCardColumns"
+              :options="homeColumnOptions"
+            />
+          </label>
+          <label class="home-columns-item">
+            <span>{{ t("settings.homeCompactColumns") }}</span>
+            <n-select
+              size="small"
+              :show-checkmark="false"
+              v-model:value="homeCompactColumns"
+              :options="homeColumnOptions"
+            />
+          </label>
+        </div>
+      </div>
+    </n-card>
+    <n-card v-if="showsDisplay" class="set-item full cover-policy-setting">
+      <div class="top">
+        <div class="name">
+          <n-text class="text">{{ t("settings.showImages") }}</n-text>
+          <n-text class="tip" :depth="3">
+            {{ t("settings.showImagesTip") }}
+          </n-text>
+        </div>
+        <n-switch v-model:value="showImages" :round="false" />
+      </div>
+      <div class="cover-policy-grid" :class="{ 'is-disabled': !showImages }">
+        <label class="cover-policy-item">
+          <div class="cover-policy-item__text">
+            <span>{{ t("settings.showCardImages") }}</span>
+            <small>{{ t("settings.showCardImagesTip") }}</small>
+          </div>
+          <n-switch
+            v-model:value="showCardImages"
+            size="small"
+            :round="false"
+            :disabled="!showImages"
+          />
+        </label>
+        <label class="cover-policy-item">
+          <div class="cover-policy-item__text">
+            <span>{{ t("settings.showStreamImages") }}</span>
+            <small>{{ t("settings.showStreamImagesTip") }}</small>
+          </div>
+          <n-switch
+            v-model:value="showStreamImages"
+            size="small"
+            :round="false"
+            :disabled="!showImages"
+          />
+        </label>
+        <label class="cover-policy-item">
+          <div class="cover-policy-item__text">
+            <span>{{ t("settings.showDetailImages") }}</span>
+            <small>{{ t("settings.showDetailImagesTip") }}</small>
+          </div>
+          <n-switch
+            v-model:value="showDetailImages"
+            size="small"
+            :round="false"
+            :disabled="!showImages"
+          />
+        </label>
+        <label class="cover-policy-item">
+          <div class="cover-policy-item__text">
+            <span>{{ t("settings.showPreviewImages") }}</span>
+            <small>{{ t("settings.showPreviewImagesTip") }}</small>
+          </div>
+          <n-switch
+            v-model:value="showPreviewImages"
+            size="small"
+            :round="false"
+            :disabled="!showImages"
+          />
+        </label>
       </div>
     </n-card>
 
@@ -316,7 +448,17 @@ const {
   siteTheme,
   siteThemeAuto,
   linkOpenType,
+  mobileMockupPreview,
   headerFixed,
+  compactMode,
+  homeCardColumns,
+  homeCompactColumns,
+  showPinnedRankings,
+  showImages,
+  showCardImages,
+  showStreamImages,
+  showDetailImages,
+  showPreviewImages,
   siteContainerWidth,
   categoryViewMode,
   listFontSize,
@@ -326,6 +468,12 @@ const {
   categoryEnabled,
   activeCategory,
 } = storeToRefs(store);
+const homeColumnOptions = computed(() =>
+  [3, 4, 5].map((count) => ({
+    value: count,
+    label: t("settings.columns", { count }),
+  })),
+);
 const cacheVersion = ref(getCacheVersion());
 const importFileRef = ref(null);
 const isAnalyticsPanelVisible = !import.meta.env.PROD;
@@ -334,6 +482,7 @@ const persistedKeys = [
   "siteThemeAuto",
   "newsArr",
   "linkOpenType",
+  "mobileMockupPreview",
   "headerFixed",
   "compactMode",
   "homeCardColumns",
@@ -609,6 +758,10 @@ watch(
     border-radius: 8px;
     margin-bottom: 0;
 
+    &.is-conditional-secondary {
+      opacity: 0.88;
+    }
+
     &.full {
       grid-column: 1 / -1;
     }
@@ -760,6 +913,60 @@ watch(
 .layout-width-setting .top {
   gap: 24px;
 }
+.home-columns-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.home-columns-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--n-text-color-2);
+}
+.home-columns-item :deep(.n-select) {
+  width: 96px;
+}
+.cover-policy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--n-border-color);
+  transition: opacity 0.16s ease;
+}
+.cover-policy-grid.is-disabled {
+  opacity: 0.55;
+}
+.cover-policy-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--n-border-color);
+  border-radius: 10px;
+  background: var(--n-action-color);
+}
+.cover-policy-item__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.cover-policy-item__text span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--n-text-color-1);
+}
+.cover-policy-item__text small {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--n-text-color-3);
+}
 .layout-width-control {
   display: grid;
   grid-template-columns: minmax(180px, 320px) 108px auto;
@@ -774,5 +981,6 @@ watch(
 @media (max-width: 720px) {
   .layout-width-setting .top { align-items: stretch; }
   .layout-width-control { grid-template-columns: minmax(0, 1fr) 100px auto; width: 100%; }
+  .cover-policy-grid { grid-template-columns: 1fr; }
 }
 </style>

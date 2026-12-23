@@ -2,7 +2,7 @@ import {scopedLolFallbackSchedule} from '../src/utils/lolFallbackSchedule.mjs';
 import assert from 'node:assert/strict';import fs from 'node:fs';
 import{parseOfficialNews,parseOfficialPhase,DC_PHASES,handleLolOfficial,parseOfficialMatchTimes,enrichOfficialPhaseTimes}from '../api/_lol-official.js';
 import{WORLDS_2026_POOLS,WORLDS_2026_ROSTER,WORLDS_2026_PLAYIN_DRAW,WORLDS_2026_DRAW_SOURCE}from '../src/data/events/worlds-2026-primer.mjs';
-import{officialPlayoffLayout,officialTeamPath,officialMatchLabel,officialStartTime,officialMatchTime,officialTeamOutcome,OFFICIAL_PLAYOFF_ROW}from '../src/utils/lolPhaseLayout.js';
+import{officialPlayoffLayout,officialTeamPath,officialMatchLabel,officialPlayoffDisplayLabel,officialStartTime,officialMatchTime,officialTeamOutcome,OFFICIAL_PLAYOFF_ROW}from '../src/utils/lolPhaseLayout.js';
 const f=JSON.parse(fs.readFileSync(new URL('./fixtures/lol-official-flight.json',import.meta.url),'utf8'));
 const frame=(key,data)=>`<script>self.__next_f.push(${JSON.stringify([1,key+':'+JSON.stringify(data)+'\n'])})</script>`;
 const news=parseOfficialNews(frame('31',f.news));assert.equal(news.length,1);assert.equal(news[0].publishedAt,'2026-10-05T15:00:00.000Z');assert.match(news[0].url,/^https:\/\/lolesports.com\/en-US\/lolesports\/news\//);assert.equal(news[0].hot,undefined);
@@ -13,6 +13,44 @@ assert.deepEqual(playoffs.matches.slice(0,4).map(m=>m.teams.map(t=>t.code)),[['B
 assert.ok(playoffs.matches.every(m=>m.format==='BO5'&&m.teams.every(t=>t.score===null)),'unstarted zeros are not live scores');
 const layout=officialPlayoffLayout(playoffs.matches);assert.deepEqual(layout.rounds.map(r=>r.matches.length),[4,2,1]);assert.equal(layout.edges.length,6);
 const shuffled=officialPlayoffLayout([...playoffs.matches].reverse());assert.deepEqual(shuffled,layout,'ordering is stable independent of payload order');
+// 2026 DCGI: Riot structural Q2 (KT–VIT, 14:00) starts before Q1 (BFX–JDG, 17:00).
+// Presentation uses verified kickoff order without rewriting match IDs, semifinal feeders
+// or the underlying structural Q1/Q2 identifiers. Both UI labels and routes must agree.
+const chronological=structuredClone(playoffs.matches);
+const knownKickoffs=new Map([
+  ['117133830110912099','2026-10-12T06:00:00Z'],
+  ['117133830110912093','2026-10-12T09:00:00Z'],
+  ['117133830110912105','2026-10-13T06:00:00Z'],
+  ['117133830110912111','2026-10-13T09:00:00Z'],
+]);
+for(const match of chronological)if(knownKickoffs.has(match.id))match.startTime=knownKickoffs.get(match.id);
+const orderedPlayoffs=officialPlayoffLayout(chronological);
+const orderedQuarters=orderedPlayoffs.rounds[0].matches;
+assert.deepEqual(orderedQuarters.map(n=>n.match.id),[
+  '117133830110912099','117133830110912093',
+  '117133830110912105','117133830110912111',
+]);
+assert.deepEqual(orderedQuarters.map(n=>n.match.description),['Q2','Q1','Q3','Q4'],
+  'visual order cannot rewrite authoritative bracket structure');
+assert.deepEqual(orderedQuarters.map(n=>n.displayOrdinal),[1,2,3,4]);
+assert.deepEqual(orderedQuarters.slice(0,2).map(n=>officialPlayoffDisplayLabel(n.match,orderedPlayoffs)),
+  ['1/4 决赛 1','1/4 决赛 2']);
+assert.equal(officialPlayoffDisplayLabel(orderedQuarters[0].match,orderedPlayoffs,false),'Quarterfinal 1');
+const edgeIdentity=graph=>graph.edges.map(({from,to,slot})=>`${from}>${to}:${slot}`).sort();
+assert.deepEqual(edgeIdentity(orderedPlayoffs),edgeIdentity(layout),
+  'chronological display must preserve each verified advancement destination');
+assert.deepEqual(
+  officialPlayoffLayout([...chronological].reverse()).rounds[0].matches.map(n=>n.match.id),
+  orderedQuarters.map(n=>n.match.id),
+  'presentation cannot depend on source result order');
+const missingKickoff=structuredClone(chronological);
+delete missingKickoff.find(m=>m.description==='Q2').startTime;
+assert.deepEqual(officialPlayoffLayout(missingKickoff).rounds[0].matches.slice(0,2).map(n=>n.match.description),
+  ['Q1','Q2'],'missing kickoff must fail closed to official structural order');
+const unrelatedFeeder=structuredClone(chronological);
+unrelatedFeeder.find(m=>m.description==='Q2').next.structuralId='unverified';
+assert.deepEqual(officialPlayoffLayout(unrelatedFeeder).rounds[0].matches.slice(0,2).map(n=>n.match.description),
+  ['Q1','Q2'],'unknown semifinal feeder must not be reordered');
 const trace=officialTeamPath(playoffs.matches,'BFX');assert.equal(trace.ids.size,3);assert.equal(trace.slots.size,2);
 assert.equal(officialTeamPath(playoffs.matches,'TBD').ids.size,0,'placeholder is not a shared real team');
 const lost=structuredClone(playoffs.matches);lost[0].state='completed';lost[0].teams[0].winner=false;assert.equal(officialTeamPath(lost,'BFX').ids.size,1,'eliminated team must not receive a future path');
@@ -23,8 +61,19 @@ assert.throws(()=>parseOfficialPhase('changed page',DC_PHASES.find(p=>p.key==='p
 assert.equal(new Set(WORLDS_2026_ROSTER).size,19);assert.equal(WORLDS_2026_POOLS.length,4);assert.equal(WORLDS_2026_POOLS.flat().length,16);assert(!WORLDS_2026_POOLS.flat().includes('KC'));
 assert(WORLDS_2026_POOLS[1].includes('LOS'),'CBLOL No. 1 must be LOS after the Oct 10 final');
 assert.deepEqual(WORLDS_2026_PLAYIN_DRAW.map(({home,away})=>[home,away]),[['FUR','MVK'],['C9','KC']]);
-assert.deepEqual(WORLDS_2026_PLAYIN_DRAW.map(({startAt})=>startAt),['2026-10-15T18:00:00Z','2026-10-15T23:00:00Z']);
-assert.equal(new Set(WORLDS_2026_PLAYIN_DRAW.map(({id})=>id)).size,2);
+const worlds2026OfficialPlayIn=new Map(WORLDS_2026_PLAYIN_DRAW.map(row=>[row.id,row]));
+assert.equal(worlds2026OfficialPlayIn.size,2,'each published official match ID is unique');
+assert.deepEqual(
+  ['115660588583171786','115660588583040710'].map(id=>{
+    const {home,away,startAt}=worlds2026OfficialPlayIn.get(id)||{};
+    return {id,home,away,startAt};
+  }),
+  [
+    {id:'115660588583171786',home:'C9',away:'KC',startAt:'2026-10-15T18:00:00Z'},
+    {id:'115660588583040710',home:'FUR',away:'MVK',startAt:'2026-10-15T23:00:00Z'},
+  ],
+  'official team pairing and UTC kickoff must remain attached to the same match ID',
+);
 assert.match(WORLDS_2026_DRAW_SOURCE,/sheepesports\.com\/en\/articles\/worlds-2026-play-in-draw/);
 let status=0;const response={setHeader(){},status(n){status=n;return this},json(){}};await handleLolOfficial({req:{method:'GET',query:{event:'other'}},res:response,pathValue:'lol-event-snapshot'});assert.equal(status,400);await handleLolOfficial({req:{method:'POST',query:{}},res:response,pathValue:'lolesports-news'});assert.equal(status,405);
 const hub=fs.readFileSync('src/views/EventHub.vue','utf8');assert.match(hub,/isLolEvent\.value && locale\.value !== "en"/);assert.match(hub,/allowRawFallback: true/);

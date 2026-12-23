@@ -97,6 +97,8 @@ for (const [relativePath, expectedTitle] of expectedEventShells) {
 
 const expectedBreadcrumbShells = [
   ["category/music/index.html", ["首页", "文娱", "音乐热榜"]],
+  ["gta6/index.html", ["首页", "游戏", "GTA 6 专题"]],
+  ["gta6/pc-port/index.html", ["首页", "游戏", "GTA 6 专题", "PC 移植与配置"]],
   ["event/aichi-nagoya-2026/index.html", ["首页", "2026 爱知·名古屋亚运会"]],
   ["event/worlds-2026/index.html", ["首页", "2026 英雄联盟全球总决赛（Worlds 2026）"]],
   ["rank/weibo/tech/index.html", ["首页", "科技", "微博", "科技榜"]],
@@ -104,6 +106,12 @@ const expectedBreadcrumbShells = [
 ];
 const expectedSitemapPaths = [
   "/category/music",
+  "/gta6",
+  "/gta6/pc-port",
+  "/gta6/fps-unlock",
+  "/gta6/topics",
+  "/gta6/guides",
+  "/gta6/directory",
   "/event/aichi-nagoya-2026",
   "/event/worlds-2026",
   "/rank/weibo/tech",

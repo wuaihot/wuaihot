@@ -1,5 +1,6 @@
 import {normalizeRankingMetric} from './rankingMetricSemantics.js';
 import { formatCompactMetric } from "./compactMetric.js";
+import { buildRankingHeatMetric, isHeatDisplayLabel } from "./rankingItemMeta.js";
 
 const HEAT_LIKE_VALUE_SOURCES = new Set(["qq-news", "zhihu"]);
 const INLINE_METRIC_SOURCES = new Set(["autohome-sales"]);
@@ -126,6 +127,16 @@ export const resolveRankingPreviewGovernance = ({
   item=normalizeRankingMetric(item,normalizedSource);
   const inlineMetric = resolveInlineMetric(item, normalizedSource, locale);
   const heat = resolvePreviewHeat(item, normalizedSource);
+  const explicit = item?.metric || item?.displayMetric;
+  const kind = String(explicit?.kind || "").trim().toLowerCase();
+  // Existing legacy preview heat may still show a generic value. Do not promote
+  // a known non-heat index/sales metric to a Fire icon in the actual row.
+  const isInlineHeat = heat !== null && (
+    !kind || kind === "heat" ||
+    (kind === "value" && (
+      HEAT_LIKE_VALUE_SOURCES.has(normalizedSource) || isHeatDisplayLabel(explicit?.label)
+    ))
+  );
   const nextDescription = removeRedundantPreviewDescription({
     sourceName: normalizedSource,
     description,
@@ -163,6 +174,7 @@ export const resolveRankingPreviewGovernance = ({
     description: nextDescription,
     rankingMeta: nextRankingMeta,
     heat,
+    inlineHeatMetric: isInlineHeat ? buildRankingHeatMetric(heat, locale) : null,
     inlineMetric,
   };
 };
@@ -185,6 +197,9 @@ export const resolveRankingPreviewMode = ({
     return hasCover ? "media-only" : "hidden";
   }
   if (!hasDescription && metaCount === 1) {
+    // A lone heat value is already presented inline on the ranking row.
+    // Do not create a hover-only popover that merely repeats that value.
+    if (!hasCover && metricCount === 1 && rankingMeta.metrics[0]?.key === "hot") return "hidden";
     return hasCover ? "compact-detail" : "compact-text";
   }
   return "detail";

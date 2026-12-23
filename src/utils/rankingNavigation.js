@@ -1,8 +1,9 @@
 import { getCategoryByRef, getSourceCategoryIds, sourceBelongsToCategory } from '@/utils/categoryTree';
 import { getCategoryScopedVariantOptions } from '@/utils/categoryVariantScope';
 import { getDefaultSourceSubtype, getSourceVariantOptions } from '@/utils/sourceSubtypes';
-import { getCategoryLabel } from '@/utils/locale';
+import { buildCategoryPath, buildHomePath, getCategoryLabel } from '@/utils/locale';
 import { getSourceDisplayLabel, getSubtypeLabel } from '@/utils/sourceLabels';
+import { getSourceSearchAliases } from '@/utils/navigationSearch';
 import { VARIANT_CATEGORY_PROJECTIONS } from '@/config/taxonomy-v3';
 import { getDirectoryOnlySourceDetails } from '@/config/directorySources';
 
@@ -113,12 +114,61 @@ export const getRankingDestinationLabel = (node = {}, locale = 'zh-CN') => {
 
 // Discovery labels and destinations share the same variant; favorites retain their existing source id.
 export const getRankingSearchNodes = (node, locale = 'zh-CN', options = getSourceVariantOptions(node.sourceName)) => {
-  if (node.directoryOnly) return [node];
+  const aliases = getSourceSearchAliases(node.sourceName);
+  if (node.directoryOnly) return [{ ...node, aliases }];
   const variants = options.length ? options : [{ value: node.variant || '' }];
   return variants.map(option => {
     const target = { ...node, sourceLabel: node.sourceLabel || node.label, variant: option.value || '' };
-    return { ...target, id: `${node.id}:variant:${target.variant}`, favoriteId: node.id, label: getRankingDestinationLabel(target, locale), name: `${node.sourceName} ${target.variant}` };
+    return { ...target, aliases, id: `${node.id}:variant:${target.variant}`, favoriteId: node.id, label: getRankingDestinationLabel(target, locale), name: `${node.sourceName} ${target.variant}` };
   });
+};
+
+export const resolveCategoryLocateTarget = ({
+  sourceName = '',
+  variant = '',
+  sources = [],
+  categories = [],
+  locale = 'zh-CN',
+} = {}) => {
+  const cleanSource = String(sourceName || '').trim();
+  if (!cleanSource) return null;
+  const source = sources.find(item => item.name === cleanSource);
+  const candidateIds = [
+    ...(variant
+      ? VARIANT_CATEGORY_PROJECTIONS
+          .filter(item => item.sourceName === cleanSource && item.variant === variant)
+          .flatMap(item => item.categoryIds || [])
+      : []),
+    ...(source ? getSourceCategoryIds(source, categories) : []),
+    ...VARIANT_CATEGORY_PROJECTIONS
+      .filter(item => item.sourceName === cleanSource)
+      .flatMap(item => item.categoryIds || []),
+  ];
+  const primaryId = candidateIds.find(id => id && id !== 'general');
+  let cat = primaryId ? getCategoryByRef(categories, primaryId) : null;
+  const seen = new Set();
+  while (cat?.parentId && !seen.has(cat.id)) {
+    seen.add(cat.id);
+    const parent = getCategoryByRef(categories, cat.parentId);
+    if (!parent || parent.id === 'general') break;
+    cat = parent;
+  }
+  const query = { locate: cleanSource, ...(variant ? { variant } : {}) };
+  if (cat?.slug && cat.id !== 'general') {
+    return {
+      path: buildCategoryPath(locale, cat.slug),
+      query,
+      categoryId: cat.id,
+      categoryLabel: cat.builtin ? getCategoryLabel(cat.name, locale) : cat.name,
+    };
+  }
+  const allLabels = { 'zh-CN': '首页', 'zh-TW': '首頁', en: 'Home', ja: 'ホーム', ko: '홈' };
+  return {
+    path: buildHomePath(locale),
+    query,
+    categoryId: 'general',
+    categoryLabel: allLabels[locale] || allLabels['zh-CN'],
+  };
 };
 
 export const getDefaultNavigationFavorites = index =>

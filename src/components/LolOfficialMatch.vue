@@ -1,6 +1,6 @@
 <template>
   <article class="official-match" :class="{ 'is-active': highlighted, 'is-muted': tracked && !highlighted }">
-    <header><span :title="match.description">{{ officialMatchLabel(match, chinese) }}</span><span :class="{ 'is-live': match.state === 'inProgress' || match.state === 'in_progress' }">{{ match.format }} · {{ stateLabel }}</span></header>
+    <header><span :title="displayLabel || match.description">{{ displayLabel || officialMatchLabel(match, chinese) }}</span><span :class="{ 'is-live': match.state === 'inProgress' || match.state === 'in_progress' }">{{ match.format }} · {{ stateLabel }}</span></header>
     <time v-if="matchTime" :datetime="matchTime.dateTime" :title="matchTime.title">{{ matchTime.label }} <span>{{ chinese ? '北京时间' : 'UTC+8' }}</span></time>
     <template v-for="(team, index) in match.teams" :key="index">
       <div v-if="team.code === 'TBD'" class="match-team is-pending" :class="{ 'is-tracked': highlightedSlots.includes(index + 1), 'is-dimmed': highlighted && tracked && !highlightedSlots.includes(index + 1) }"><span class="team-placeholder">?</span><span class="team-name">{{ pendingLabels[index] || (chinese ? '待定' : 'TBD') }}</span><strong>–</strong></div>
@@ -13,7 +13,7 @@
 <script setup>
 import { computed } from 'vue';
 import { officialMatchLabel,officialMatchTime,officialTeamOutcome } from '@/utils/lolPhaseLayout.js';
-const props=defineProps({match:{type:Object,required:true},chinese:Boolean,tracked:String,pinned:String,highlighted:Boolean,highlightedSlots:{type:Array,default:()=>[]},pendingLabels:{type:Array,default:()=>[]},qualification:Boolean,knockout:Boolean});
+const props=defineProps({match:{type:Object,required:true},displayLabel:{type:String,default:''},chinese:Boolean,tracked:String,pinned:String,highlighted:Boolean,highlightedSlots:{type:Array,default:()=>[]},pendingLabels:{type:Array,default:()=>[]},qualification:Boolean,knockout:Boolean});
 defineEmits(['hover','focus','pin']);
 const matchTime=computed(()=>officialMatchTime(props.match,props.chinese?'zh-CN':'en'));
 const outcome=team=>officialTeamOutcome(props.match,team,{qualification:props.qualification,knockout:props.knockout,chinese:props.chinese});

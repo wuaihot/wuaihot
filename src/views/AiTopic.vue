@@ -4,14 +4,14 @@
     <n-alert v-if="loadError" type="error" :show-icon="false" class="topic-alert">{{ result ? evidenceCopy.refreshFailed : evidenceCopy.loadFailed }}</n-alert>
     <n-alert v-else-if="severeDegraded" type="warning" :show-icon="false" class="topic-alert">{{ copy.degraded }}</n-alert>
     <header class="ai-header">
-      <div class="ai-brand"><span class="ai-brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="m20 8 3.8 9.2L33 21l-9.2 3.8L20 34l-3.8-9.2L7 21l9.2-3.8L20 8Z" fill="currentColor"/><path d="m32 1 1.8 4.2L38 7l-4.2 1.8L32 13l-1.8-4.2L26 7l4.2-1.8L32 1ZM6 3l1.1 2.8L10 7l-2.9 1.2L6 11l-1.2-2.8L2 7l2.8-1.2L6 3Z" fill="currentColor" opacity=".55"/></svg></span><svg class="ai-banner-art" viewBox="0 0 360 180" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="220" cy="90" r="80"/><circle cx="220" cy="90" r="56"/><circle cx="220" cy="90" r="30"/><path d="M130 90h180M220 0v180M220 90l60-54"/><path d="M220 90l60-54a80 80 0 0 1 20 54Z" fill="currentColor" opacity=".2"/></g><g fill="currentColor"><circle cx="252" cy="65" r="4"/><circle cx="182" cy="112" r="3"/><circle cx="275" cy="132" r="3"/></g></svg><div><h1>{{ modelView ? modelIdentity.title : copy.title }}</h1><p>{{ modelView ? modelIdentity.description : copy.description }}</p><div v-if="!modelView && result" class="ai-brand-metadata"><span>{{ data.length }} {{ ui.events }}</span><time v-if="result?.updateTime">{{ ui.updated }} {{ formatUpdated(result.updateTime) }}</time></div></div></div>
+      <div class="ai-brand"><span class="ai-brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="m20 8 3.8 9.2L33 21l-9.2 3.8L20 34l-3.8-9.2L7 21l9.2-3.8L20 8Z" fill="currentColor"/><path d="m32 1 1.8 4.2L38 7l-4.2 1.8L32 13l-1.8-4.2L26 7l4.2-1.8L32 1ZM6 3l1.1 2.8L10 7l-2.9 1.2L6 11l-1.2-2.8L2 7l2.8-1.2L6 3Z" fill="currentColor" opacity=".55"/></svg></span><svg class="ai-banner-art" viewBox="0 0 360 180" aria-hidden="true"><g fill="none" stroke="currentColor"><circle cx="220" cy="90" r="80"/><circle cx="220" cy="90" r="56"/><circle cx="220" cy="90" r="30"/><path d="M130 90h180M220 0v180M220 90l60-54"/><path d="M220 90l60-54a80 80 0 0 1 20 54Z" fill="currentColor" opacity=".2"/></g><g fill="currentColor"><circle cx="252" cy="65" r="4"/><circle cx="182" cy="112" r="3"/><circle cx="275" cy="132" r="3"/></g></svg><div><h1>{{ modelView ? modelIdentity.title : copy.title }}</h1><p>{{ modelView ? modelIdentity.description : copy.description }}</p><div v-if="!modelView && result" class="ai-brand-metadata"><span>{{ data.length }} {{ ui.events }}</span><time v-if="result?.updateTime">{{ ui.updated }} {{ formatUpdated(result.updateTime) }}</time><span v-if="discoveryCoverage.total || discoveryError" class="ai-discovery-coverage" :class="{ 'is-incomplete': Boolean(discoveryError) || Boolean(discoveryCoverage.total && (discoveryCoverage.checked || 0) < discoveryCoverage.total) }" role="status">{{ boardCopy.checked }} {{ discoveryCoverage.checked || 0 }}/{{ discoveryCoverage.total || '—' }}<template v-if="discoveryError"> · {{ boardCopy.paused }}</template><template v-if="discoveryFailures"> · {{ boardCopy.failures }} {{ discoveryFailures }}</template></span></div></div></div>
       <div class="ai-header-right"><div class="ai-status">
         <AiServiceStatus :statuses="serviceStatuses" :loading="statusesLoading" :locale="locale" :theme-style="themeStyle" />
-        <span v-if="supplementing" class="ai-load-status" role="status">{{ cachedSnapshot ? boardCopy.recentSnapshot : boardCopy.supplementing }}</span>
+        <span v-if="loading" class="ai-load-status" role="status">{{ cachedSnapshot ? boardCopy.recentSnapshot : boardCopy.supplementing }}</span>
         <button type="button" class="radar-refresh" :class="{'is-loading':modelView ? modelExplorerRef?.loading : loading}" :disabled="modelView ? modelExplorerRef?.loading : loading" :aria-label="ui.refresh" @click="refreshTopic"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M14.5 6.1A6 6 0 1 0 15 10.2M14.5 3.5v3.2h-3.2" /></svg><span>{{ ui.refresh }}</span></button>
         <button type="button" class="ai-page-settings-trigger" :aria-label="boardCopy.pageSettings" :title="boardCopy.pageSettings" :aria-expanded="pageSettingsOpen" aria-haspopup="dialog" @click="openPageSettings"><n-icon :component="SettingTwo" /></button>
       </div>
-      <nav class="ai-panel-switch" :aria-label="locale.startsWith('zh')?'专题视角':'Topic view'"><button type="button" :class="{active:!modelView && !monitorView}" :aria-pressed="!modelView && !monitorView" @click="setPanel('intelligence')">{{ locale.startsWith('zh')?'精华动态':'Intelligence' }}</button><button type="button" :class="{active:modelView}" :aria-pressed="modelView" @click="setPanel('models')">{{ locale.startsWith('zh')?'模型实力榜':'Model benchmarks' }}</button><button type="button" :class="{active:monitorView}" :aria-pressed="monitorView" @click="setPanel('monitor')">{{ locale.startsWith('zh')?'监控大屏 · 实验':'Monitor · Beta' }}</button><div v-if="!modelView" class="ai-language-choice"><span class="sr-only">{{ locale.startsWith('zh')?'看板语言':'Board language' }}</span><HoverMenuSelect :model-value="displayLanguage.board" :options="boardLanguageOptions" :theme-style="themeStyle" :aria-label="locale.startsWith('zh')?'看板语言':'Board language'" variant="toolbar" @update:model-value="displayLanguage.board=$event" /></div><router-link :to="withLocalePrefix(locale,'/category/ai')">{{ locale.startsWith('zh')?'AI 榜单目录':'AI rankings' }} ↗</router-link><n-popover v-if="modelView" trigger="click" placement="bottom-end" :style="{...themeStyle,maxWidth:'min(300px, calc(100vw - 36px))'}"><template #trigger><button class="ai-model-help" type="button" :aria-label="locale.startsWith('zh')?'榜单统计口径说明':'Benchmark methodology'" :title="locale.startsWith('zh')?'榜单统计口径说明':'Benchmark methodology'"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M10 9v4m0-7.2v.4"/></svg></button></template><p class="ai-model-help-text">{{ locale.startsWith('zh')?'能力测试、用户偏好与使用量分别衡量不同维度，不应直接累加原始分数。':'Capability tests, user preferences and usage measure different dimensions; do not add raw scores.' }}</p></n-popover><button v-if="modelView" type="button" class="ai-model-reset" :aria-label="locale.startsWith('zh')?'重置四栏':'Reset four boards'" :title="locale.startsWith('zh')?'重置四栏':'Reset four boards'" @click="modelExplorerRef?.reset()"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 9a6 6 0 1 1 1.5 4.9M4 4.5V9h4.5"/></svg></button></nav>
+      <nav class="ai-panel-switch" :aria-label="locale.startsWith('zh')?'专题视角':'Topic view'"><button type="button" :class="{active:!modelView && !monitorView}" :aria-pressed="!modelView && !monitorView" @click="setPanel('intelligence')">{{ locale.startsWith('zh')?'精华动态':'Intelligence' }}</button><button type="button" :class="{active:modelView}" :aria-pressed="modelView" @click="setPanel('models')">{{ locale.startsWith('zh')?'模型实力榜':'Model benchmarks' }}</button><button type="button" :class="{active:monitorView}" :aria-pressed="monitorView" @click="setPanel('monitor')">{{ locale.startsWith('zh')?'监控大屏 · 实验':'Monitor · Beta' }}</button><div v-if="!modelView" class="ai-language-choice"><span class="sr-only">{{ locale.startsWith('zh')?'看板语言':'Board language' }}</span><HoverMenuSelect :model-value="displayLanguage.board" :options="boardLanguageOptions" :theme-style="themeStyle" :aria-label="locale.startsWith('zh')?'看板语言':'Board language'" variant="toolbar" @update:model-value="displayLanguage.board=$event" /></div><n-popover v-if="modelView" trigger="click" placement="bottom-end" :style="{...themeStyle,maxWidth:'min(300px, calc(100vw - 36px))'}"><template #trigger><button class="ai-model-help" type="button" :aria-label="locale.startsWith('zh')?'榜单统计口径说明':'Benchmark methodology'" :title="locale.startsWith('zh')?'榜单统计口径说明':'Benchmark methodology'"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="10" r="7.25"/><path d="M10 9v4m0-7.2v.4"/></svg></button></template><p class="ai-model-help-text">{{ locale.startsWith('zh')?'能力测试、用户偏好与使用量分别衡量不同维度，不应直接累加原始分数。':'Capability tests, user preferences and usage measure different dimensions; do not add raw scores.' }}</p></n-popover><button v-if="modelView" type="button" class="ai-model-reset" :aria-label="locale.startsWith('zh')?'重置四栏':'Reset four boards'" :title="locale.startsWith('zh')?'重置四栏':'Reset four boards'" @click="modelExplorerRef?.reset()"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 9a6 6 0 1 1 1.5 4.9M4 4.5V9h4.5"/></svg></button></nav>
       </div>
     </header>
     <n-modal v-model:show="pageSettingsOpen" :trap-focus="true" @after-enter="focusPageSettings" @after-leave="returnPageSettingsFocus">
@@ -45,7 +45,7 @@
         </AiTopicPageSettings>
       </div>
     </n-modal>
-    <AiIntelligenceBoard v-if="!modelView && !monitorView" :theme-style="themeStyle" :loading="loading && !result" :lanes="visibleBoardLanes" :available-lanes="boardLanes" :copy="boardCopy" @reorder="reorderLanes" @replace-lane="replaceVisibleLane" @select="selectBoardTask" @browse="visibleBoardKeys=$event" @toggle-language="toggleItemLanguage($event,'board')" />
+    <AiIntelligenceBoard v-if="!modelView && !monitorView" :locale="locale" :theme-style="themeStyle" :loading="loading && !result" :lanes="visibleBoardLanes" :available-lanes="boardLanes" :copy="boardCopy" @reorder="reorderLanes" @replace-lane="replaceVisibleLane" @select="selectBoardTask" @browse="visibleBoardKeys=$event" @toggle-language="toggleItemLanguage($event,'board')" />
     <Teleport to="body"><AiRadarMonitor v-if="monitorView" :lanes="boardLanes" :feeds="sourceFeeds" :locale="locale" :updated-at="result?.updateTime" :source-count="sourceFeeds.length" :healthy-count="healthyFeedCount" :total-count="data.length" :loading="loading && !result" @close="setPanel('intelligence')" @select="selectBoardTask" /></Teleport>
     <AiModelExplorer ref="modelExplorerRef" v-if="modelView" :locale="locale" :theme-style="themeStyle" />
     </div>
@@ -56,7 +56,7 @@
       </nav>
       <div ref="eventListRef" class="ai-main">
         <div class="ai-feed-toolbar">
-          <div><h2 class="ai-feed-heading" tabindex="-1">{{ boardCopy.full }}<template v-if="activeBoard !== 'all'"> · {{ boardCopy.lanes[activeBoard].title }}</template><template v-else-if="activeCategory !== 'all'"> · {{ kindLabel(activeCategory) }}</template></h2><span v-if="result">{{ pageRangeText }}</span><span v-if="supplementing && result" class="ai-reading-progress" role="status">{{ boardCopy.supplementing }}</span><span v-else-if="discoveryError" class="ai-reading-progress" role="status">{{ boardCopy.paused }}</span></div>
+          <div><h2 class="ai-feed-heading" tabindex="-1">{{ boardCopy.full }}<template v-if="activeBoard !== 'all'"> · {{ boardCopy.lanes[activeBoard].title }}</template><template v-else-if="activeCategory !== 'all'"> · {{ kindLabel(activeCategory) }}</template></h2><span v-if="result" :title="locale.startsWith('zh') ? '当前筛选 / 全部已收录数据' : 'Selected window / all collected items'">{{ pageRangeText }} · {{ readingTimeOptions.find(option=>option.value===activeTime)?.label }} · {{ locale.startsWith('zh') ? '总收录' : 'Collected' }} {{ data.length }}</span><span v-if="loading && result" class="ai-reading-progress" role="status">{{ boardCopy.supplementing }}</span><span v-else-if="discoveryError" class="ai-reading-progress" role="status">{{ boardCopy.paused }}</span></div>
           <div class="ai-feed-actions">
             <div class="ai-reader-time-filter"><span>{{ locale.startsWith("zh") ? "时间" : "Time" }}</span><HoverMenuSelect :model-value="activeTime" :options="readingTimeOptions" :theme-style="themeStyle" :aria-label="locale.startsWith('zh') ? '深入阅读时间范围' : 'Reading time range'" variant="toolbar" @update:model-value="activeTime=$event" /></div>
             <n-pagination v-if="result && pageCount>1" v-model:page="currentPage" :page-count="pageCount" :page-slot="3" size="small" @update:page="handlePageChange" />
@@ -78,7 +78,7 @@
             <span class="ai-row-number" :data-rank="pageStart+index+1" :title="boardCopy.full">{{ pageStart+index+1 }}</span>
             <ReadingCover v-if="hasUsableCover(item)" class="event-cover" :src="aiSafeUrl(item.cover)" :title="item.title" :locale="locale" @error="onImageError($event, item)" />
             <div class="event-main">
-              <a class="event-title" :href="localizedPublicationUrl(aiSafeUrl(item.url),locale) || undefined" target="_blank" rel="noopener noreferrer"><h3 :title="originalTitleHint(item)">{{ item.title }}<AiSignalBadge v-if="aiOfficialModelRelease(item)" kind="official" :label="releaseLabel(item)" /><AiSignalBadge v-else-if="aiEditorialEmphasis(item)" kind="quota" :label="boardCopy.quotaMark" /><span aria-hidden="true"> ↗</span></h3></a>
+              <a class="event-title" :href="localizedPublicationUrl(aiSafeUrl(item.url),locale) || undefined" target="_blank" rel="noopener noreferrer" @click="openAiFeedItem($event, item, index)"><h3 :class="!aiOfficialModelRelease(item) && aiEditorialEmphasis(item) ? aiQuotaResetTitleClasses(item) : undefined" :title="originalTitleHint(item)">{{ item.title }}<AiSignalBadge v-if="aiOfficialModelRelease(item)" kind="official" :label="releaseLabel(item)" /><AiResetStatusBadge v-else-if="aiEditorialEmphasis(item)" :status="aiQuotaResetStatus(item) || 'declared'" :vendor="aiQuotaVendor(item)" :locale="locale" /><span aria-hidden="true"> ↗</span></h3></a>
               <p v-if="reader.original && item.originalTitle && item.originalTitle !== item.title" class="original-title">{{ item.originalTitle }}</p>
               <ReadingSummary v-if="reader.summaries && item.desc" :text="item.desc" :lines="reader.compact ? 1 : 2" :expand-label="readerCopy.fullSummary" :collapse-label="boardCopy.collapseSummary" />
               <div class="event-meta"><span class="ai-topic-tag" :data-ai-topic="signalKind(item)">{{ kindLabel(signalKind(item)) }}</span>
@@ -104,12 +104,12 @@
                 <p class="evidence-note" :title="item.extra.intake?.observedAt ? (locale.startsWith('zh')?'最近成功采集：':'Last collected: ')+formatFullTime(item.extra.intake.observedAt) : undefined">{{ locale.startsWith('zh')?'作者公开发言 · AI 摘要未经人工核验':'Author statement · AI summary not human verified' }}<template v-if="item.extra.intake?.stale"> · {{ locale.startsWith('zh')?'采集已过期':'Collection stale' }}</template></p>
                 <ul v-if="!item.extra.socialPost.eventGroup && item.extra.aiAnalysis?.facts?.length"><li v-for="fact in item.extra.aiAnalysis.facts" :key="fact.quote"><span>{{ fact.text }}</span><q v-if="isOriginal(item,'reader')">{{ fact.quote }}</q></li></ul>
                 <AiSocialEventSources v-if="item.extra.socialPost.eventGroup" :group="item.extra.socialPost.eventGroup" :locale="locale" inline :show-original="isOriginal(item,'reader')" />
-                <p v-if="item.extra.socialPost.quoted" class="evidence-note"><a :href="item.extra.socialPost.quoted.url" target="_blank" rel="noopener noreferrer">{{ locale.startsWith('zh')?'引用原帖':'Quoted post' }} · @{{ item.extra.socialPost.quoted.username }} ↗</a></p>
+                <p v-if="item.extra.socialPost.quoted" class="evidence-note"><a :href="item.extra.socialPost.quoted.url" target="_blank" rel="noopener noreferrer" @click="openAiSingleUrl($event, item.extra.socialPost.quoted.url, `@${item.extra.socialPost.quoted.username}`, primarySource(item), sourceLabel(item))">{{ locale.startsWith('zh')?'引用原帖':'Quoted post' }} · @{{ item.extra.socialPost.quoted.username }} ↗</a></p>
               </template><p v-else-if="item.extra?.intake" class="evidence-note">{{ boardCopy.observing }}</p>
               <ul>
                 <li v-for="entry in (item.extra?.socialPost?.eventGroup ? [] : visibleEvidence(item))" :key="entry.url">
                   <span>{{ evidenceSourceLabel(entry) }} · {{ evidenceCopy.roles[entry.role] }}</span>
-                  <a :href="entry.url" target="_blank" rel="noopener noreferrer">{{ item.extra?.socialPost && !isOriginal(item,'reader')?(locale.startsWith('zh')?'阅读原帖':'Original post'):entry.title }} ↗</a><span v-if="entry.originalRank">#{{ entry.originalRank }}</span><span v-if="item.extra?.rankedTopicMerge && entry.metric?.kind==='heat'">{{ locale.startsWith('zh')?'热度':'Heat' }} {{ formatCompactNumber(entry.metric.value) }}</span><time v-if="entry.publishedAt">{{ formatFullTime(entry.publishedAt) }}</time>
+                  <a :href="entry.url" target="_blank" rel="noopener noreferrer" @click="openAiSingleUrl($event, entry.url, entry.title, entry.source || primarySource(item), evidenceSourceLabel(entry))">{{ item.extra?.socialPost && !isOriginal(item,'reader')?(locale.startsWith('zh')?'阅读原帖':'Original post'):entry.title }} ↗</a><span v-if="entry.originalRank">#{{ entry.originalRank }}</span><span v-if="item.extra?.rankedTopicMerge && entry.metric?.kind==='heat'">{{ locale.startsWith('zh')?'热度':'Heat' }} {{ formatCompactNumber(entry.metric.value) }}</span><time v-if="entry.publishedAt">{{ formatFullTime(entry.publishedAt) }}</time>
                 </li>
               </ul>
               <p v-if="!item.extra?.socialPost?.eventGroup && !visibleEvidence(item).length">{{ evidenceCopy.noEvidence }}</p>
@@ -121,8 +121,8 @@
                   </template>
                 </template>
               </dl>
-              <p v-if="aiOfficialReleaseReference(item)" class="evidence-note"><a :href="aiOfficialReleaseReference(item).url" target="_blank" rel="noopener noreferrer">{{ locale.startsWith('zh') ? '官方核验出处（不改变原始社区来源）' : 'Official reference (original community source preserved)' }} · {{ aiOfficialReleaseReference(item).publisher }} ↗</a></p>
-              <p v-if="item.extra?.publicationEvidence" class="evidence-note"><a :href="aiSafeUrl(item.extra.publicationEvidence.url)" target="_blank" rel="noopener noreferrer">{{ evidenceCopy.times.published }} · {{ item.extra.publicationEvidence.format || 'RSS' }} ↗</a></p>
+              <p v-if="aiOfficialReleaseReference(item)" class="evidence-note"><a :href="aiOfficialReleaseReference(item).url" target="_blank" rel="noopener noreferrer" @click="openAiSingleUrl($event, aiOfficialReleaseReference(item).url, item.title, primarySource(item), aiOfficialReleaseReference(item).publisher)">{{ locale.startsWith('zh') ? '官方核验出处（不改变原始社区来源）' : 'Official reference (original community source preserved)' }} · {{ aiOfficialReleaseReference(item).publisher }} ↗</a></p>
+              <p v-if="item.extra?.publicationEvidence" class="evidence-note"><a :href="aiSafeUrl(item.extra.publicationEvidence.url)" target="_blank" rel="noopener noreferrer" @click="openAiSingleUrl($event, aiSafeUrl(item.extra.publicationEvidence.url), item.title, primarySource(item), sourceLabel(item))">{{ evidenceCopy.times.published }} · {{ item.extra.publicationEvidence.format || 'RSS' }} ↗</a></p>
               <p v-if="Number(item.hot) > 0 && !readableMetric(item)" class="evidence-note">{{ evidenceCopy.unknownMetric }}</p>
                 </div></AiEvidencePopover>
               </div>
@@ -131,7 +131,7 @@
           </article>
           <div class="event-pagination"><span>{{ pageRangeText }}</span><n-pagination v-if="pageCount > 1" v-model:page="currentPage" :page-count="pageCount" :page-slot="5" size="small" @update:page="handlePageChange" /></div>
         </div>
-        <div v-else-if="!loadError" class="topic-empty"><n-empty :description="activeTime !== 'all' ? (locale.startsWith('zh') ? '当前时间范围内暂无匹配内容，可扩大时间范围。' : 'No matches in this time range. Try a wider window.') : (hasFilters ? readerCopy.unavailable : readerCopy.emptyData)" /><button v-if="activeTime !== 'all'" type="button" class="reset-filter" @click="activeTime=activeTime==='24h' ? '72h' : 'all'">{{ locale.startsWith('zh') ? '扩大时间范围' : 'Expand time range' }}</button><button v-else-if="hasFilters" type="button" class="reset-filter" @click="resetFilters"><span aria-hidden="true">×</span> {{ ui.reset }}</button></div>
+        <div v-else-if="!loadError" class="topic-empty"><n-empty :description="activeTime !== 'all' ? (locale.startsWith('zh') ? '当前时间范围内暂无匹配内容，可扩大时间范围。' : 'No matches in this time range. Try a wider window.') : (hasFilters ? readerCopy.unavailable : readerCopy.emptyData)" /><button v-if="activeTime !== 'all'" type="button" class="reset-filter" @click="activeTime=activeTime==='24h' ? '72h' : 'all'">{{ locale.startsWith('zh') ? '扩大时间范围' : 'Expand time range' }}</button><button v-else-if="hasFilters" type="button" class="reset-filter" @click="resetFilters"><span aria-hidden="true">×</span> {{ ui.reset }}</button><template v-if="data.length"><p class="evidence-note">{{ locale.startsWith('zh') ? '已收录内容存在，但可能因精选质量门、隐藏来源或其他筛选条件而未显示。' : 'Collected items exist, but quality filtering or hidden sources may exclude them.' }}</p><button v-if="readerPreference.refined" type="button" class="reset-filter" @click="readerPreference={...readerPreference,refined:false}">{{ locale.startsWith('zh') ? '查看全部已收录内容（包括未精选）' : 'Show all collected items (including uncurated)' }}</button><button v-if="excludedSources.size" type="button" class="reset-filter" @click="restoreSources">{{ locale.startsWith('zh') ? '恢复隐藏的来源' : 'Restore hidden sources' }}</button></template></div>
       </div>
       <aside v-if="wideLayout" class="ai-settings" :aria-label="readerCopy.settings">
         <h2>{{ readerCopy.settings }}</h2>
@@ -145,7 +145,8 @@
 </template>
 <script setup>
 import { defineAsyncComponent } from "vue";
-import { createAiTopicReads, scanAiDiscovery, readAiSnapshot, writeAiSnapshot, mergeAiServiceStatuses } from "@/utils/aiTopicLoading.mjs";
+import { createAiTopicReads, readAiSupplement, validateAiDiscoverySnapshot, readAiSnapshot, writeAiSnapshot, mergeAiServiceStatuses, shouldRevalidateAiAfterResume } from "@/utils/aiTopicLoading.mjs";
+import { fetchAiSameOrigin } from "@/utils/aiFetchCompat.mjs";
 import { applyAiPublication } from "@/utils/aiPublications.mjs";
 import AiServiceStatus from '@/components/AiServiceStatus.vue';
 import AiTopicControls from "@/components/AiTopicControls.vue";
@@ -153,6 +154,8 @@ import AiTopicPageSettings from "@/components/AiTopicPageSettings.vue";
 import ReadingSummary from "@/components/ReadingSummary.vue";
 import ReadingCover from "@/components/ReadingCover.vue";
 import AiSignalBadge from "@/components/AiSignalBadge.vue";
+import AiResetStatusBadge from "@/components/AiResetStatusBadge.vue";
+import { aiQuotaResetStatus, aiQuotaResetTitleClasses, aiQuotaVendor } from "@/utils/aiQuotaReset.mjs";
 import {mergeAiSocialThreads,mergeAiVerifiedResetEvents} from '@/utils/aiSocialThreads.js';
 import {conciseAiAuthorHeadline} from '@/utils/aiHeadlinePresentation.js';
 import {mergeAiEvents} from '@/utils/aiEventMerge.js';
@@ -163,7 +166,6 @@ import AiMetric from "@/components/AiMetric.vue";
 import AiSocialEventSources from "@/components/AiSocialEventSources.vue";
 import { SettingTwo } from "@icon-park/vue-next";
 import { AI_LANE_ORDER_STORAGE, normalizeAiLaneOrder, orderAiLanes, aiReadableMetric, aiAnchorPage, canPreserveAiReading, mergeAiSourcePreferences, aiTranslationText, restoreAiSource, aiEditorialEmphasis } from "@/utils/aiReadingPresentation.mjs";
-import AiIntelligenceBoard from "@/components/AiIntelligenceBoard.vue";
 import HoverMenuSelect from "@/components/HoverMenuSelect.vue";
 import NativeSelectShell from "@/components/ui/NativeSelectShell.vue";
 import { aiOfficialModelRelease } from '@/utils/aiReleaseSignals.mjs';
@@ -196,10 +198,12 @@ import { getSourceLogo, getSourceLogoFallback } from "@/utils/sourceLogos";
 import {reviewedTranslationFor} from '@/utils/reviewedTranslation';
 import { useRoute, useRouter } from "vue-router";
 import { useContextSearch } from "@/composables/useContextSearch";
+import { useItemMockupTrigger } from "@/composables/useItemMockupTrigger";
 
 const route = useRoute();
 const router = useRouter();
-const result = ref(null);
+const { openItemMockup } = useItemMockupTrigger();
+const result = shallowRef(null);
 const loading = ref(false);
 const loadError = ref("");
 const searchQuery = useContextSearch(route, router);
@@ -207,6 +211,37 @@ const queryState = computed(() => readAiQuery(route.query));
 const setConditions = (patch, resetPage = true) => void router.replace({
   path: route.path, query: buildAiQuery(route.query, { ...(resetPage ? { page: 1 } : {}), ...patch }), hash: route.hash,
 });
+
+const openAiFeedItem = (event, item, index) => {
+  openItemMockup({
+    event,
+    item,
+    items: pagedData.value,
+    activeIndex: index,
+    getSourceName: (entry) => primarySource(entry) || "ai",
+    getSourceLabel: (entry) => sourceLabel(entry),
+    getRank: (entry, idx) => pageStart.value + idx + 1,
+    getFallbackUrl: (entry) => localizedPublicationUrl(aiSafeUrl(entry?.url), locale.value) || "",
+    category: "ai",
+    extraMeta: { surface: "ai-topic" },
+  });
+};
+
+const openAiSingleUrl = (event, rawUrl, title, srcName = "ai", srcLabel = "AI") => {
+  const safe = localizedPublicationUrl(aiSafeUrl(rawUrl), locale.value) || String(rawUrl || "").trim();
+  if (!safe) return;
+  openItemMockup({
+    event,
+    item: { title, url: safe },
+    items: [{ title, url: safe }],
+    activeIndex: 0,
+    sourceName: srcName || "ai",
+    sourceLabel: srcLabel || srcName || "AI",
+    getFallbackUrl: () => safe,
+    category: "ai",
+    extraMeta: { surface: "ai-topic-evidence" },
+  });
+};
 const conditionModel = key => computed({
   get: () => queryState.value[key], set: value => setConditions({ [key]: value }, key !== "page"),
 });
@@ -219,6 +254,7 @@ const activeTime = conditionModel("time");
 const activeConfirmed = conditionModel("confirmed");
 const currentPage = conditionModel("page");
 const AiModelExplorer=defineAsyncComponent(()=>import('@/components/AiModelExplorer.vue'));
+const AiIntelligenceBoard=defineAsyncComponent(()=>import('@/components/AiIntelligenceBoard.vue'));
 const modelExplorerRef=ref(null);
 const modelView=computed(()=>route.query.panel==='models');
 const modelReaderActive=ref(false);
@@ -283,17 +319,17 @@ const toggleSource = source => {
 const hideReadingSource=async source=>{toggleSource(source);await nextTick();undoButtonRef.value?.focus({preventScroll:true});};
 const undoHideSource=()=>{readerPreference.value=restoreAiSource(readerPreference.value,undoSource.value);undoSource.value='';nextTick(()=>eventListRef.value?.querySelector('.ai-feed-heading')?.focus({preventScroll:true}));};
 const restoreSources = () => {readerPreference.value={...readerPreference.value,excluded:[]};undoSource.value='';};
-const discoveryApplied = ref([]);
+const discoveryApplied = shallowRef([]);
 const discoveryFeeds = ref([]);
 const discoveryCoverage = ref({});
 const discoveryError = ref("");
 const toolStatuses = ref([]);
-const statusesLoading=ref(true),statusCheckedAt=ref(null),supplementing=ref(false),cachedSnapshot=ref(false);
+const statusesLoading=ref(true),statusCheckedAt=ref(null),statusReadFailures=ref({}),cachedSnapshot=ref(false);
 const toolFeeds = ref([]);
 const serviceStatuses = computed(()=>[
   {source:'openai-status',name:'OpenAI',url:'https://status.openai.com/'},
   {source:'claude-status',name:'Claude',url:'https://status.claude.com/'},
-].map(service=>{const status=toolStatuses.value.find(status=>status.source===service.source);return {...status,...service,indicator:status?.indicator || 'unknown',description:status?.description || boardCopy.value.statusUnknown};}));
+].map(service=>{const status=toolStatuses.value.find(status=>status.source===service.source);return {...status,...service,indicator:status?.indicator || 'unknown',description:status?.description || boardCopy.value.statusUnknown,readFailure:statusReadFailures.value[service.source] || ''};}));
 const translationMap = ref({});
 const displayLanguage=ref((()=>{try{const x=JSON.parse(localStorage.getItem('wuaihot-ai-language-display-v1'));return {page:x?.page==='original'?'original':'translated',board:['original','translated'].includes(x?.board)?x.board:'inherit',reader:['original','translated'].includes(x?.reader)?x.reader:'inherit'};}catch{return {page:'translated',board:'inherit',reader:'inherit'};}})());
 const itemLanguage=ref({});
@@ -319,7 +355,7 @@ const themeStyle = computed(() => ({
   "--ai-muted": theme.value.textColor3, "--ai-border": theme.value.borderColor,
   "--ai-panel": theme.value.cardColor, "--ai-hover": theme.value.hoverColor,
   "--ai-meta": topicStore.siteTheme==='dark'?'#9699a1':'#6b7076',
-  "--ai-danger": theme.value.errorColor, "--ai-action": topicStore.siteTheme==='dark'?'#83afff':'#315cb5',
+  "--ai-danger": theme.value.errorColor, "--ai-action": theme.value.primaryColor || (topicStore.siteTheme==='dark'?'#ff787f':'#ea444d'),
 }));
 const readerCopy = computed(() => AI_WORKSPACE_COPY[locale.value] || AI_WORKSPACE_COPY["zh-CN"]);
 const lensOptions = computed(() => AI_LENSES.map(value => ({
@@ -733,7 +769,7 @@ const boardLanes = computed(()=>orderAiLanes(curatedBoard.value,laneOrder.value)
       published:evidence.published,date:evidence.published ? formatUpdated(aiPublicationDisplayTime(item)) : '',fullDate:evidence.published ? formatFullTime(aiPublicationDisplayTime(item)) : '',
       updated:evidence.updated ? formatUpdated(evidence.updated) : '',snapshot:evidence.snapshot?.valid ? formatUpdated(evidence.snapshot.time) : '',
       rankingUrl:primaryRank ? withLocalePrefix(locale.value,primaryRank.rankingUrl) : rank ? withLocalePrefix(locale.value,'/rank/'+encodeURIComponent(rank.source)+(rank.variant?'/'+encodeURIComponent(rank.variant):'')) : '',
-      emphasis:aiEditorialEmphasis(item) || aiOfficialModelRelease(item),badgeKind:aiOfficialModelRelease(item)?'official':aiEditorialEmphasis(item)?'quota':'new',emphasisLabel:aiOfficialModelRelease(item)?releaseLabel(item):'',editorial:item.extra?.editorial?.reviewState==='original-checked',summary:display.desc || '',
+      emphasis:aiEditorialEmphasis(item) || aiOfficialModelRelease(item),badgeKind:aiOfficialModelRelease(item)?'official':aiEditorialEmphasis(item)?'quota':'new',emphasisLabel:aiOfficialModelRelease(item)?releaseLabel(item):'',resetStatus:aiQuotaResetStatus(item),resetVendor:aiQuotaVendor(item),resetTitleClasses:aiQuotaResetTitleClasses(item),editorial:item.extra?.editorial?.reviewState==='original-checked',summary:display.desc || '',
       relatedUrl:aiSafeUrl(item.extra?.editorial?.relatedUrl),officialReference:aiOfficialReleaseReference(item),
     };
   })
@@ -777,7 +813,7 @@ const pageRangeText = computed(() => {
   );
   // The base feed can arrive before the supplemental sources: avoid presenting
   // its interim size as a settled total during the progressive read.
-  return `${start}–${end} / ${filteredData.value.length}${supplementing.value ? '+' : ''}`;
+  return `${start}–${end} / ${filteredData.value.length}`;
 });
 const handlePageChange = () => {
   nextTick(() => {
@@ -796,12 +832,12 @@ const hasFilters = computed(() =>
       activeCategory.value !== "all" ||
       activeSource.value !== "all" ||
       activeSort.value !== "smart" ||
-      activeTime.value !== "24h" ||
+      activeTime.value !== "all" ||
       activeConfirmed.value,
   ),
 );
 const resetFilters = () => {
-  const query = buildAiQuery(route.query, { lens: "all", category: "all", source: "all", board: "all", sort: "smart", time: "24h", confirmed: false, page: 1 });
+  const query = buildAiQuery(route.query, { lens: "all", category: "all", source: "all", board: "all", sort: "smart", time: "all", confirmed: false, page: 1 });
   delete query.q;
   void router.replace({ path: route.path, query, hash: route.hash });
 };
@@ -877,11 +913,11 @@ const restoreReadingAnchor = anchor => {
     if(anchor.focus>=0)node.querySelectorAll('a,button,summary,input')[anchor.focus]?.focus({preventScroll:true});
   } else if(anchor?.focus>=0)eventListRef.value?.querySelector('.ai-feed-heading')?.focus({preventScroll:true});
 };
-let requestGeneration=0,discoveryGeneration=0,loadController;
+let requestGeneration=0,loadController;
 const fetchAiRead = async (path,query={},signal) => {
   const url=new URL('/api/'+path,window.location.origin);
   for(const [key,value] of Object.entries(query))if(value!==null&&value!==undefined)url.searchParams.set(key,String(value));
-  const response=await fetch(url,{credentials:'same-origin',headers:{Accept:'application/json'},signal:signal?AbortSignal.any([signal,AbortSignal.timeout(12000)]):AbortSignal.timeout(12000)});
+  const response=await fetchAiSameOrigin(url,{signal,timeoutMs:path==='ai-discovery'?10000:12000});
   if(!response.ok)throw Error('ai_read_'+response.status);
   const payload=await response.json();if(payload?.code!==200)throw Error('ai_invalid_response');return payload;
 };
@@ -893,60 +929,95 @@ const loadServiceStatuses = async (isCurrent,signal) => {
     const payload=await fetchAiRead('ai-status',{},signal);
     if(!isCurrent())return;
     toolStatuses.value=mergeAiServiceStatuses(toolStatuses.value,payload.statuses,payload.checkedAt);statusCheckedAt.value=payload.checkedAt || null;
-  }catch{if(isCurrent())toolStatuses.value=mergeAiServiceStatuses(toolStatuses.value,[]);}
-  finally{if(isCurrent()){statusesLoading.value=false;if(result.value)persistSnapshot();}}
+    statusReadFailures.value=Object.fromEntries((payload.feeds || []).filter(feed=>feed.status==='failed' && feed.readFailure && ['openai-status','claude-status'].includes(feed.source)).map(feed=>[feed.source,feed.readFailure]));
+  }catch{if(isCurrent()){toolStatuses.value=mergeAiServiceStatuses(toolStatuses.value,[]);statusReadFailures.value={'openai-status':'gateway-error','claude-status':'gateway-error'};}}
+  finally{if(isCurrent())statusesLoading.value=false;}
 };
 const loadModelStatuses=()=>{
+  aiResumeLastReadAt=Date.now();
   const generation=++requestGeneration;
   loadController?.abort();loadController=new AbortController();
   return loadServiceStatuses(()=>generation===requestGeneration,loadController.signal);
 };
 const loadTopic = async (force=false) => {
-  const generation=++requestGeneration,discoveryRun=++discoveryGeneration;
+  aiResumeLastReadAt=Date.now();
+  const generation=++requestGeneration;
   loadController?.abort();loadController=new AbortController();
-  const isCurrent=()=>generation===requestGeneration && discoveryRun===discoveryGeneration;
+  const isCurrent=()=>generation===requestGeneration;
   const signal=loadController.signal;
   if(!result.value) {
     const saved=readAiSnapshot(sessionStorage,locale.value);
     if(saved){result.value=saved.result;discoveryApplied.value=saved.discovery;discoveryFeeds.value=saved.discoveryFeeds;toolFeeds.value=saved.toolFeeds;discoveryCoverage.value=saved.coverage || {};toolStatuses.value=mergeAiServiceStatuses(saved.statuses,[]);statusCheckedAt.value=saved.checkedAt || null;cachedSnapshot.value=true;}
   }
-  loading.value=true;supplementing.value=true;loadError.value='';discoveryError.value='';
+  loading.value=true;
   void loadServiceStatuses(isCurrent,signal);
-  const reads=createAiTopicReads({
-    topic:()=>getHotListsWithFallback('ai-topic',force,{locale:locale.value,translate_limit:0},{forceNoCache:force,timeout:12000,silent:true}),
-    sina:()=>getHotListsWithFallback('sina-ai',force,{}, {forceNoCache:force,rankingLimit:100,timeout:8000,silent:true}),
-    tools:()=>fetchAiRead('ai-tools',{locale:locale.value},signal),
-    discovery:()=>scanAiDiscovery(query=>fetchAiRead('ai-discovery',query,signal),{isCurrent}),
-    isCurrent,
-  });
   try {
-    const [topic,sina]=await reads.base;if(!isCurrent())return;
-    const native=topic.status==='fulfilled' && topic.value.result?.code===200 ? topic.value.result : {code:200,data:[],dashboard:{feeds:[{source:'ai-topic',label:'AI',status:'failed',count:0}]}};
-    const sinaItems=sina.status==='fulfilled' && sina.value.result?.code===200 ? sina.value.result.data.map((item,index)=>({...item,extra:{...item.extra,aiSignal:{primarySource:'sina-ai',primarySourceLabel:sourceChannelLabel('sina-ai'),primaryRank:item.rank || index+1,kind:'other',confirmations:[{source:'sina-ai',title:item.title,url:item.url}]},discovery:{source:'sina-ai',variant:'',dataKind:'ranking',rankingLabel:'AI',originalRank:item.rank || index+1,reason:'AI',snapshotUpdatedAt:sina.value.result.updateTime || ''}}})) : [];
-    const sinaFeed=sinaItems.length ? {source:'sina-ai',label:sourceChannelLabel('sina-ai'),status:'ok',count:sinaItems.length,updateTime:sina.value.result.updateTime || ''} : null;
-    const retained=(result.value?.data || []).filter(isSupplementItem);
-    const incoming={...native,publications:result.value?.publications || [],dashboard:{...native.dashboard,feeds:[...(native.dashboard?.feeds || []).filter(feed=>!sinaFeed || feed.source!=='sina-ai'),...(sinaFeed?[sinaFeed]:[])]},data:mergeAiArticles(native.data,sinaItems,retained)};
-    if(!incoming.data.length)throw Error('ai_data_unavailable');
-    await applyAutomaticUpdate(()=>{result.value=incoming;cachedSnapshot.value=false;});persistSnapshot();
-  }catch(error){if(isCurrent())loadError.value=error.message;}
-  finally{if(isCurrent())loading.value=false;}
-  if(!isCurrent())return;
-  try {
-    const [tools,scan]=await reads.supplement;if(!isCurrent())return;
-    const official=tools.status==='fulfilled' ? tools.value : {data:[],publications:[],feeds:[{source:'official-tools',label:boardCopy.value.tools,status:'failed',count:0}]};
-    const discovered=scan.status==='fulfilled' ? scan.value : {data:[],feeds:[],coverage:{},failedBatches:1};
-    if(discovered.failedBatches)discoveryError.value='ai_discovery_partial';
-    const base=result.value || {code:200,data:[],dashboard:{feeds:[{source:'ai-topic',label:'AI',status:'failed',count:0}]}};
-    const publications=[...new Map([...(base.publications || []),...(official.publications || [])].map(entry=>[entry.url,entry])).values()].slice(-600);
-    const primary=tools.status==='fulfilled' ? base.data.filter(item=>!isSupplementItem(item)) : base.data;
-    const incoming={...base,publications,data:mergeAiArticles(primary,official.data)};
-    if(incoming.data.length) {
-      await applyAutomaticUpdate(()=>{if(tools.status==='fulfilled')toolFeeds.value=official.feeds || [];else toolFeeds.value=[...toolFeeds.value.filter(feed=>feed.source!=='official-tools'),...official.feeds];
-        result.value=incoming;
-        if(scan.status==='fulfilled'){discoveryFeeds.value=discovered.feeds;discoveryCoverage.value=discovered.coverage;discoveryApplied.value=mergeAiArticles(discovered.data);}
-        loadError.value='';});persistSnapshot();
-    }
-  }finally{if(isCurrent())supplementing.value=false;}
+    const previous=result.value;
+    let native=null, sinaResult=null, official=null, discovered=null;
+    let topicDone=false, sinaDone=false, scanDone=false;
+
+    const projectAndCommit = async (allowFailureState=false) => {
+      if(!isCurrent())return;
+      const sinaItems=(sinaResult?.data || []).map((item,index)=>({...item,extra:{...item.extra,aiSignal:{primarySource:'sina-ai',primarySourceLabel:sourceChannelLabel('sina-ai'),primaryRank:item.rank || index+1,kind:'other',confirmations:[{source:'sina-ai',title:item.title,url:item.url}]},discovery:{source:'sina-ai',variant:'',dataKind:'ranking',rankingLabel:'AI',originalRank:item.rank || index+1,reason:'AI',snapshotUpdatedAt:sinaResult.updateTime || ''}}}));
+      const sinaFeed=sinaItems.length ? {source:'sina-ai',label:sourceChannelLabel('sina-ai'),status:'ok',count:sinaItems.length,updateTime:sinaResult.updateTime || ''} : null;
+      const bothBaseSettled=topicDone && sinaDone;
+      const baseRefreshFailed=bothBaseSettled && !native?.data?.length && !sinaItems.length;
+      const previousItems=previous?.data || [];
+      const baseItems=native?.data?.length ? native.data : (baseRefreshFailed ? previousItems.filter(item=>!isSupplementItem(item)) : []);
+      const supplements=official?.data || previousItems.filter(isSupplementItem);
+      const articles=mergeAiArticles(baseItems,sinaItems,supplements);
+      const discovery=discovered ? mergeAiArticles(discovered.data) : discoveryApplied.value;
+      const publications=[...new Map([...(previous?.publications || []),...(official?.publications || [])].map(entry=>[entry.url,entry])).values()].slice(-600);
+      const base=(baseRefreshFailed ? previous : native) || previous;
+      const feeds=base?.dashboard?.feeds || (topicDone ? [{source:'ai-topic',label:'AI',status:'failed',count:0}] : []);
+      const incoming=articles.length || discovery.length ? {
+        ...base,code:200,publications,data:articles,updateTime:base?.updateTime || sinaResult?.updateTime || discovered?.updateTime,
+        dashboard:{...base?.dashboard,feeds:sinaFeed ? [...feeds.filter(feed=>feed.source!=='sina-ai'),sinaFeed] : feeds},
+      } : null;
+
+      await applyAutomaticUpdate(()=>{
+        if(incoming)result.value=incoming;
+        if(official?.feeds) {
+          toolFeeds.value=official.feeds;
+        } else if(allowFailureState && !official) {
+          toolFeeds.value=[...toolFeeds.value.filter(feed=>feed.source!=='official-tools'),{source:'official-tools',label:boardCopy.value.tools,status:'failed',count:0}];
+        }
+        if(discovered) {
+          discoveryApplied.value=discovery;
+          discoveryFeeds.value=discovered.feeds;
+          discoveryCoverage.value=discovered.coverage;
+        }
+        if(scanDone || allowFailureState) {
+          discoveryError.value=!discovered || discovered.coverage.checked<discovered.coverage.total || discovered.coverage.failedSurfaces ? 'ai_discovery_partial' : '';
+        }
+        if(allowFailureState) {
+          loadError.value=baseRefreshFailed ? 'ai_base_sources_unavailable' : '';
+          cachedSnapshot.value=baseRefreshFailed && Boolean(previous);
+        }
+      });
+    };
+
+    const topicP=getHotListsWithFallback('ai-topic',force,undefined,{forceNoCache:force,timeout:12000,silent:true})
+      .then(v=>{ topicDone=true; if(v?.result?.code===200)native=v.result; return projectAndCommit(false); })
+      .catch(()=>{ topicDone=true; });
+    const sinaP=getHotListsWithFallback('sina-ai',force,{},{forceNoCache:force,rankingLimit:100,timeout:8000,silent:true})
+      .then(v=>{ sinaDone=true; if(v?.result?.code===200)sinaResult=v.result; return projectAndCommit(false); })
+      .catch(()=>{ sinaDone=true; });
+    const toolsP=readAiSupplement(()=>fetchAiRead('ai-tools',{locale:locale.value},signal),{isCurrent})
+      .then(v=>{ official=v; return projectAndCommit(false); })
+      .catch(()=>{});
+    const scanP=readAiSupplement(async()=>validateAiDiscoverySnapshot(await fetchAiRead('ai-discovery',{view:'snapshot'},signal)),{isCurrent})
+      .then(v=>{ scanDone=true; discovered=v; return projectAndCommit(false); })
+      .catch(()=>{ scanDone=true; });
+
+    await Promise.allSettled([topicP, sinaP, toolsP, scanP]);
+    if(!isCurrent())return;
+    await projectAndCommit(true);
+    loading.value=false;
+    if(isCurrent() && !loadError.value)persistSnapshot();
+  }catch{
+    if(isCurrent())loadError.value='ai_read_failed';
+  }finally{if(isCurrent())loading.value=false;}
 };
 let translationGeneration=0,translationTimer,translationActive=true;
 const translationAttempted=new Set();
@@ -965,7 +1036,7 @@ const translateVisible = async (retry=false) => {
   if(!texts.length){if(retry)translationFeedback.value=boardCopy.value.translationNothing;return;}
   texts.forEach(text=>translationAttempted.add(language+"|"+text));translating.value=true;
   try {
-    const map=await translateReadableTitles(texts,language,{priority:2,allowRawFallback:true});
+    const map=await translateReadableTitles(texts,language,{priority:2,allowClientFallback:true,allowRawFallback:true});
     if(generation!==translationGeneration)return;
     const additions=Object.fromEntries(Object.entries(map).map(([text,translated])=>[language+"|"+text,translated]));
     const anchor=captureReadingAnchor();
@@ -1001,6 +1072,23 @@ const observeReading=()=>{
 const refreshTopic=()=>{if(modelView.value){void modelExplorerRef.value?.refresh();if(modelReaderActive.value)void loadTopic(true);else void loadModelStatuses();}else void loadTopic(true);};
 const handleGlobalDataRefresh=event=>{if(modelView.value){void modelExplorerRef.value?.refresh();if(modelReaderActive.value)void loadTopic(Boolean(event?.detail?.force));else void loadModelStatuses();}else void loadTopic(Boolean(event?.detail?.force));};
 let containerObserver,readerObserver,needsResume=false;
+let aiResumeHiddenAt=0,aiResumeLastReadAt=0;
+const revalidateAiAfterResume=(persisted=false)=>{
+  if(needsResume || !store.autoRefreshEnabled || document.visibilityState==='hidden')return;
+  const now=Date.now();
+  const revalidate=shouldRevalidateAiAfterResume({now,hiddenAt:aiResumeHiddenAt,lastReadAt:aiResumeLastReadAt,persisted});
+  aiResumeHiddenAt=0;
+  if(!revalidate)return;
+  // Explicit owner opt-out still wins; only stale visible reads restart.
+  // loadTopic cancels superseded discovery and retains the last verified data.
+  if(modelView.value&&!modelReaderActive.value)void loadModelStatuses();
+  else void loadTopic(true);
+};
+const onAiVisibilityChange=()=>{
+  if(document.visibilityState==='hidden'){aiResumeHiddenAt=Date.now();return;}
+  revalidateAiAfterResume(false);
+};
+const onAiPageShow=event=>{if(event?.persisted)revalidateAiAfterResume(true);};
 const measureContainer = () => {
   const nextWide = (readerContainerRef.value?.getBoundingClientRect().width || 0) >= 1080;
   if (wideLayout.value && !nextWide && topicRef.value?.querySelector(".ai-settings")?.contains(document.activeElement)) {
@@ -1018,27 +1106,42 @@ onMounted(() => {
     containerObserver.observe(readerContainerRef.value);
   } else window.addEventListener("resize", measureContainer);
   window.addEventListener(DATA_REFRESH_EVENT, handleGlobalDataRefresh);
+  document.addEventListener('visibilitychange',onAiVisibilityChange);
+  window.addEventListener('pageshow',onAiPageShow);
   if(modelView.value)void loadModelStatuses();else void loadTopic(false);
 });
 onActivated(() => {
-  if(needsResume){needsResume=false;translationActive=true;if(modelView.value&&!modelReaderActive.value){void loadModelStatuses();nextTick(checkReaderVisibility);}else {queueVisibleTranslation();void loadTopic(false);}}
+  if(needsResume){
+    needsResume=false;translationActive=true;
+    // Safari/Vue keep-alive can restore a long-idle route without a pageshow
+    // or visibilitychange event. Respect owner auto-refresh opt-out and
+    // never bypass the 3-minute minimum after a quick route switch.
+    const force=store.autoRefreshEnabled && shouldRevalidateAiAfterResume({
+      now:Date.now(),lastReadAt:aiResumeLastReadAt,hiddenAt:aiResumeHiddenAt,activated:true,
+    });
+    aiResumeHiddenAt=0;
+    if(modelView.value&&!modelReaderActive.value){void loadModelStatuses();nextTick(checkReaderVisibility);}
+    else {queueVisibleTranslation();void loadTopic(force);}
+  }
   window.removeEventListener(DATA_REFRESH_EVENT, handleGlobalDataRefresh);
   window.addEventListener(DATA_REFRESH_EVENT, handleGlobalDataRefresh);
 });
 onDeactivated(() => {
   needsResume=true;translationActive=false;translationGeneration++;clearTimeout(translationTimer);
-  requestGeneration++;discoveryGeneration++;loadController?.abort();loading.value=false;supplementing.value=false;
+  requestGeneration++;loadController?.abort();loading.value=false;
   window.removeEventListener(DATA_REFRESH_EVENT, handleGlobalDataRefresh);
 });
 onBeforeUnmount(() => {
-  loadController?.abort();requestGeneration++; discoveryGeneration++; translationGeneration++; translationActive=false; clearTimeout(translationTimer);
+  loadController?.abort();requestGeneration++; translationGeneration++; translationActive=false; clearTimeout(translationTimer);
   containerObserver?.disconnect();
   readerObserver?.disconnect();
   window.removeEventListener("resize", measureContainer);
   window.removeEventListener(DATA_REFRESH_EVENT, handleGlobalDataRefresh);
+  document.removeEventListener('visibilitychange',onAiVisibilityChange);
+  window.removeEventListener('pageshow',onAiPageShow);
 });
-watch(modelView,(isModel,wasModel)=>{if(isModel===wasModel)return;if(isModel&&!modelReaderActive.value){requestGeneration++;discoveryGeneration++;loadController?.abort();loading.value=false;supplementing.value=false;void loadModelStatuses();nextTick(checkReaderVisibility);}else void loadTopic(false);});
-watch(locale, () => { translationGeneration++; discoveryGeneration++; result.value=null;toolStatuses.value=[];toolFeeds.value=[];statusCheckedAt.value=null; discoveryApplied.value=[]; discoveryFeeds.value=[]; discoveryCoverage.value={}; translationFailed.value=false;translationFeedback.value=''; if(modelView.value&&!modelReaderActive.value)void loadModelStatuses();else void loadTopic(false); });
+watch(modelView,(isModel,wasModel)=>{if(isModel===wasModel)return;if(isModel&&!modelReaderActive.value){requestGeneration++;loadController?.abort();loading.value=false;void loadModelStatuses();nextTick(checkReaderVisibility);}else void loadTopic(false);});
+watch(locale, () => { translationGeneration++; result.value=null;toolStatuses.value=[];toolFeeds.value=[];statusCheckedAt.value=null;statusReadFailures.value={}; discoveryApplied.value=[]; discoveryFeeds.value=[]; discoveryCoverage.value={}; discoveryError.value=''; loadError.value=''; translationFailed.value=false;translationFeedback.value=''; if(modelView.value&&!modelReaderActive.value)void loadModelStatuses();else void loadTopic(false); });
 </script>
 
 <style scoped>
@@ -1093,6 +1196,11 @@ watch(locale, () => { translationGeneration++; discoveryGeneration++; result.val
 .event-main { min-width: 0; }
 .event-title { color: var(--ai-text); text-decoration: none; }
 .event-title h3 { margin: 0; font-size: var(--ai-font); font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.event-title h3.is-quota-reset { color: var(--ai-vendor-openai-ink); }
+.event-title h3.is-quota-reset.is-vendor-antigravity { background-image: var(--ai-vendor-antigravity-text-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+.event-title h3.is-quota-reset.is-vendor-openai { color: var(--ai-vendor-openai-ink); }
+.event-title h3.is-quota-reset.is-vendor-claude { color: var(--ai-vendor-claude-ink); }
+.event-title h3.is-quota-reset.is-vendor-grok { color: var(--ai-vendor-grok-ink); }
 .event-title h3 > span[aria-hidden] { color: var(--ai-muted); font-size: 11px; white-space: nowrap; }
 .event-title:hover { color: var(--ai-action); }
 .event-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 5px; color: var(--ai-meta); font-size: 11px; line-height: 1.5; }
@@ -1157,10 +1265,9 @@ watch(locale, () => { translationGeneration++; discoveryGeneration++; result.val
 </style>
 
 <style scoped>
-.ai-brand-mark{position:relative;width:52px;height:52px;background:transparent;color:var(--ai-action)}.ai-brand-mark>svg{width:38px;height:38px}
-.ai-brand-mark::after{content:"";position:absolute;inset:0;border:1px solid color-mix(in srgb,var(--ai-action) 26%,transparent);border-radius:50%;box-shadow:0 0 0 5px color-mix(in srgb,var(--ai-action) 5%,transparent)}
-.ai-banner-art{position:absolute;left:30%;top:50%;transform:translateY(-50%);width:360px;height:180px;color:var(--ai-action);opacity:.12;pointer-events:none}.ai-brand,.ai-status{position:relative;z-index:1}
-.ai-header{isolation:isolate;padding:16px 18px;border-radius:14px;border-color:color-mix(in srgb,var(--ai-action) 18%,var(--ai-border));background:radial-gradient(circle at 5% -15%,color-mix(in srgb,var(--ai-action) 11%,transparent),transparent 40%),radial-gradient(circle at 90% 0%,color-mix(in srgb,#705ac8 7%,transparent),transparent 34%),var(--ai-panel)}
+.ai-brand-mark{position:relative;width:46px;height:46px;border-radius:12px;background:color-mix(in srgb,var(--ai-action) 10%,transparent);color:var(--ai-action);flex:none;display:grid;place-items:center}.ai-brand-mark>svg{width:28px;height:28px}
+.ai-banner-art{position:absolute;left:34%;top:50%;transform:translateY(-50%);width:300px;height:150px;color:var(--ai-action);opacity:.08;pointer-events:none}.ai-brand,.ai-status{position:relative;z-index:1}
+.ai-header{isolation:isolate;padding:18px 20px;border-radius:16px;border-color:color-mix(in srgb,var(--ai-action) 18%,var(--ai-border));background:radial-gradient(620px 180px at 6% 0%,color-mix(in srgb,var(--ai-action) 7%,transparent),transparent 72%),var(--ai-panel)}
 .radar-refresh{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border:1px solid color-mix(in srgb,var(--ai-action) 24%,var(--ai-border));border-radius:8px;background:color-mix(in srgb,var(--ai-action) 6%,var(--ai-panel));color:var(--ai-action);font:inherit;font-size:12px;font-weight:680;cursor:pointer}.radar-refresh:disabled{cursor:default;opacity:.62}.radar-refresh svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}.radar-refresh.is-loading svg{animation:ai-refresh-spin .8s linear infinite}@keyframes ai-refresh-spin{to{transform:rotate(360deg)}}
 .ai-row-number[data-rank="1"]{color:#ea444d;font-weight:650}.ai-row-number[data-rank="2"]{color:#ed702d;font-weight:650}.ai-row-number[data-rank="3"]{color:#c69022;font-weight:650}
 .ai-language-choice{font-size:11px;color:var(--ai-muted)}.ai-language-choice :deep(.hover-menu-select){font:inherit;color:var(--ai-secondary);background:var(--ai-panel);border:1px solid var(--ai-border);border-radius:5px;padding:5px 6px;max-width:160px}.ai-page-language{display:flex;gap:12px;justify-content:space-between;align-items:center;font-size:12px;margin:12px 0}.ai-page-language-select{flex:0 1 200px;min-width:0;max-width:60%;color:var(--ai-secondary)}.ai-page-language-select :deep(select){font:inherit;color:inherit;background:var(--ai-panel);border:1px solid var(--ai-border);border-radius:5px;padding-block:5px;padding-inline-start:6px;min-height:36px}.ai-item-language{font:inherit;font-size:11px;color:var(--ai-action);padding:0;border:0;background:transparent;cursor:pointer}
@@ -1178,6 +1285,9 @@ watch(locale, () => { translationGeneration++; discoveryGeneration++; result.val
 /* Two-panel editorial hierarchy: identity, actions and board share the first
    surface; the separate long-form reader is the second surface. */
 .topic-overview:is(.is-model-workspace,.is-intelligence-workspace){
+  display:flex;
+  flex-direction:column;
+  gap:14px;
   min-width:0;
   padding:0;
   border:0;
@@ -1188,29 +1298,30 @@ watch(locale, () => { translationGeneration++; discoveryGeneration++; result.val
   display:flex;
   align-items:center;
   justify-content:space-between;
-  min-height:65px;
-  padding:6px 5px 11px;
+  min-height:80px;
+  padding:17px 20px;
   gap:16px;
-  border:0;
-  border-radius:0;
-  background:transparent;
+  border:1px solid var(--ai-border);
+  border-radius:16px;
+  background:radial-gradient(620px 180px at 6% 0%,color-mix(in srgb,var(--ai-action) 7%,transparent),transparent 72%),var(--ai-panel);
   box-shadow:none;
-  overflow:visible;
+  overflow:hidden;
 }
-:is(.is-model-workspace,.is-intelligence-workspace) .ai-brand{flex:1 1 37%;gap:10px;min-width:0}
-:is(.is-model-workspace,.is-intelligence-workspace) .ai-header h1{font-size:clamp(19px,1.65vw,23px);line-height:1.3}
-:is(.is-model-workspace,.is-intelligence-workspace) .ai-header p{margin-top:3px;font-size:11px;line-height:1.45}
-:is(.is-model-workspace,.is-intelligence-workspace) .ai-brand-mark{width:36px;height:36px}
-:is(.is-model-workspace,.is-intelligence-workspace) .ai-brand-mark>svg{width:30px;height:30px}
-:is(.is-model-workspace,.is-intelligence-workspace) .ai-banner-art{width:130px;height:65px;opacity:.08;right:11%;pointer-events:none}
-.ai-brand-metadata{display:flex;flex-wrap:wrap;align-items:center;gap:3px 10px;margin-top:5px;color:var(--ai-muted);font-size:11px;line-height:1.45;font-variant-numeric:tabular-nums}
+:is(.is-model-workspace,.is-intelligence-workspace) .ai-brand{flex:1 1 auto;gap:12px;min-width:260px}
+:is(.is-model-workspace,.is-intelligence-workspace) .ai-header h1{font-size:clamp(19px,1.65vw,23px);line-height:1.25}
+:is(.is-model-workspace,.is-intelligence-workspace) .ai-header p{margin-top:3px;font-size:12px;line-height:1.45}
+:is(.is-model-workspace,.is-intelligence-workspace) .ai-brand-mark{width:42px;height:42px}
+:is(.is-model-workspace,.is-intelligence-workspace) .ai-brand-mark>svg{width:32px;height:32px}
+:is(.is-model-workspace,.is-intelligence-workspace) .ai-banner-art{width:140px;height:70px;opacity:.07;right:12%;pointer-events:none}
+.ai-brand-metadata{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px;color:var(--ai-muted);font-size:11.5px;line-height:1.45;font-variant-numeric:tabular-nums}
 .ai-brand-metadata time{white-space:nowrap}
-.ai-header-right{display:flex;flex:0 1 64%;flex-direction:column;align-items:flex-end;justify-content:center;gap:8px;min-width:0}
-.ai-header-right .ai-status{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:9px}
-.ai-header-right .ai-panel-switch{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;min-width:0;max-width:100%;gap:8px;margin:0;padding:0;border:0;font-size:13px;font-weight:600;line-height:1.4}
-.ai-header-right .ai-panel-switch button{flex:none;min-height:36px;padding:7px 11px;white-space:nowrap;font-size:13px;font-weight:650}
+.ai-discovery-coverage.is-incomplete{display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--ai-danger) 10%,transparent);color:var(--ai-danger);font-weight:600;font-size:11px}
+.ai-header-right{display:flex;flex:0 0 auto;flex-direction:column;align-items:flex-end;justify-content:center;gap:8px;min-width:0;max-width:100%}
+.ai-header-right .ai-status{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
+.ai-header-right .ai-panel-switch{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-end;min-width:0;max-width:100%;gap:6px;margin:0;padding:0;border:0;font-size:13px;font-weight:600;line-height:1.4}
+.ai-header-right .ai-panel-switch button{flex:none;min-height:32px;padding:5px 11px;border-radius:999px;white-space:nowrap;font-size:13px;font-weight:650}
 .ai-header-right .ai-panel-switch>a{flex:none;white-space:nowrap;margin-left:4px;font-size:13px;font-weight:600}
-.ai-header-right .ai-language-choice{font-size:13px}.ai-header-right .ai-language-choice :deep(.hover-menu-select){min-height:36px;max-width:156px;padding:6px 8px;font-size:13px}
+.ai-header-right .ai-language-choice{font-size:13px}.ai-header-right .ai-language-choice :deep(.hover-menu-select){min-height:32px;max-width:148px;padding:4px 9px;font-size:13px;border-radius:999px}
 .ai-model-help,.ai-model-reset{display:grid;place-items:center;width:29px;height:29px;padding:4px;border:0;border-radius:6px;background:transparent;color:var(--ai-muted);cursor:pointer}
 .ai-model-help:hover,.ai-model-reset:hover{background:var(--ai-hover);color:var(--ai-action)}
 .ai-model-help svg,.ai-model-reset svg{display:block;width:16px;height:16px;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
@@ -1224,22 +1335,30 @@ watch(locale, () => { translationGeneration++; discoveryGeneration++; result.val
   border-radius:12px;
   background:var(--ai-panel);
 }
-@media(max-width:1280px){
-  :is(.is-model-workspace,.is-intelligence-workspace) .ai-header{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
-  .ai-header-right{align-items:stretch;gap:4px}
+@media(max-width:920px){
+  :is(.is-model-workspace,.is-intelligence-workspace) .ai-header{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:13px 14px}
+  :is(.is-model-workspace,.is-intelligence-workspace) .ai-brand{min-width:0}
+  .ai-header-right{align-items:stretch;gap:6px}
   .ai-header-right .ai-status,.ai-header-right .ai-panel-switch{justify-content:flex-start}
   :is(.is-model-workspace,.is-intelligence-workspace) .ai-banner-art{display:none}
 }
 @media(max-width:680px){
   .topic-overview:is(.is-model-workspace,.is-intelligence-workspace){padding:0;border-radius:0}
-  :is(.is-model-workspace,.is-intelligence-workspace) .ai-header{padding:5px 4px 9px;min-height:0;gap:6px}
+  :is(.is-model-workspace,.is-intelligence-workspace) .ai-header{padding:12px;min-height:0;gap:8px;border-radius:12px}
   :is(.is-model-workspace,.is-intelligence-workspace) .ai-brand-mark{width:34px;height:34px}
-  :is(.is-model-workspace,.is-intelligence-workspace) .ai-header h1{font-size:19px}
+  :is(.is-model-workspace,.is-intelligence-workspace) .ai-header h1{font-size:18px}
   .ai-header-right .ai-status{justify-content:flex-start;gap:4px}
   .ai-header-right .ai-panel-switch{justify-content:flex-start;overflow-x:auto;scrollbar-width:none;white-space:nowrap;max-width:100%}
   .ai-header-right .ai-panel-switch::-webkit-scrollbar{display:none}
-  .ai-header-right .ai-panel-switch button{min-height:40px}
+  .ai-header-right .ai-panel-switch button{min-height:36px}
   .ai-topic:is(.is-model-panel,.is-intelligence-panel) .topic-reader{padding:9px;margin-top:10px}
+}
+/* Keep status services, refresh and settings together on phone widths.
+   The refresh button retains its accessible name while its text becomes
+   redundant next to a recognizable icon; never shrink tap targets. */
+@media(max-width:420px){
+  .ai-header-right .radar-refresh{min-width:44px;min-height:44px;padding:0;justify-content:center}
+  .ai-header-right .radar-refresh span{display:none}
 }
 @media(prefers-reduced-motion:reduce){.ai-model-reset svg{transition:none}}
 </style>

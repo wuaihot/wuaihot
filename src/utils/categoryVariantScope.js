@@ -4,7 +4,10 @@ import {
   getSourceCategoryIds,
   sourceBelongsToCategory,
 } from "@/utils/categoryTree";
-import { getSourceVariantOptions } from "@/utils/sourceSubtypes";
+import {
+  getSourceContentOptions,
+  getSourceVariantOptions,
+} from "@/utils/sourceSubtypes";
 
 const normalizeOptions = (sourceName) =>
   getSourceVariantOptions(sourceName)
@@ -79,3 +82,21 @@ export const getCategoryScopedVariantOptions = (
 };
 
 export const getCategoryScopedContentOptions = (source,categoryRef,categories=[]) => rankingContentOptions(source.name,getCategoryScopedVariantOptions(source,categoryRef,categories));
+
+export const sourceMatchesCategoryScope = (
+  source,
+  categoryRef,
+  categories = [],
+) => {
+  if (!source || !categoryRef) return false;
+  if (source.directoryOnly || source.catalogUnavailable) {
+    return sourceBelongsToCategory(source, categoryRef, categories);
+  }
+  const allOptions = getSourceContentOptions(source.name).filter((option) =>
+    String(option?.value || "").trim(),
+  );
+  if (!allOptions.length) {
+    return sourceBelongsToCategory(source, categoryRef, categories);
+  }
+  return getCategoryScopedContentOptions(source, categoryRef, categories).length > 0;
+};

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {mergeAiVerifiedResetEvents} from '../src/utils/aiSocialThreads.js';
+import {mergeAiOfficialReposts,mergeAiVerifiedResetEvents} from '../src/utils/aiSocialThreads.js';
 import {applyReviewedTranslation} from '../src/utils/reviewedTranslation.js';
 import {aiContentTopic} from '../src/utils/aiContent.js';
 import {aiPrecisionLane} from '../src/utils/aiPrecisionBoard.mjs';
@@ -64,16 +64,34 @@ const x=readFileSync('api/_ai-social.js','utf8');
 const radar=readFileSync('src/views/AiTopic.vue','utf8');
 const category=readFileSync('src/components/CategoryStream.vue','utf8');
 const expansion=readFileSync('src/components/AiSocialEventSources.vue','utf8');
-assert.ok(tools.includes('mergeAiVerifiedResetEvents(social.data.map')&&tools.includes('...qwen.data,...socialEvents]'));
-assert.ok(tools.includes('socialOriginalPostCount:social.data.length')&&tools.includes('socialEventCount:socialEvents.length'));
+const resetBadge=readFileSync('src/components/AiResetStatusBadge.vue','utf8');
+assert.ok(tools.includes('const socialProjection=projectAiSocialPublicRows(social.data,{readerLocale})') &&
+ tools.includes('...qwen.data,...socialEvents]'),
+ 'ai-tools must use the exact shared reader projection, not its own social merge');
+assert.ok(tools.includes('socialOriginalPostCount:socialProjection.originalPostCount') &&
+ tools.includes('socialReviewedOriginalRecoveryCount:socialProjection.reviewedOriginalRecoveryCount') &&
+ tools.includes('socialEventCount:socialEvents.length'),
+ 'composite API must preserve raw/recovered/event counts independently');
 assert.ok(tools.includes('const readerLocale=value(req.query.locale)'),'ai-tools must accept bounded locale for consistency');
+assert.ok(readFileSync('api/_ai-social.js','utf8').includes('export function projectAiSocialPublicRows') &&
+ readFileSync('api/_ai-social.js','utf8').includes('const projection=projectAiSocialPublicRows(loaded.data,{readerLocale,sources,bluesky})'),
+ 'both APIs must use exactly the same source-checked public projection');
+
 assert.ok(x.includes('mergeAiVerifiedResetEvents(rawData,readerLocale)'),'dedicated social ranking keeps canonical server contract');
 assert.ok(radar.includes("fetchAiRead('ai-tools',{locale:locale.value},signal)"));
 assert.ok(radar.includes('mergeAiVerifiedResetEvents(mergeAiSocialThreads(rows),locale.value)'));
 assert.ok(expansion.includes("group?.completionKind==='declared-done'"),'source expansion must not say propagated when the author only declared done');
 assert.ok(expansion.includes('formatCompactMetric(post.views,locale)'),'every post uses the site-wide localized compact views convention');
-assert.ok(expansion.includes('data-status=success'),'confirmed propagation has an independent success color');
-assert.ok(expansion.includes('data-status=declared'),'author-declared completion must be visibly distinct from verified propagation');
+assert.ok(expansion.includes('<AiResetStatusBadge :status="statusKind" :locale="locale" vendor="openai" />'),'ranking and inline event summaries must reuse the same status badge');
+assert.equal(expansion.split('<AiResetStatusBadge :status="statusKind" :locale="locale" vendor="openai" />').length-1,2,'both summary layouts share one component');
+assert.ok(resetBadge.includes('data-status="kind"'), 'evidence status remains machine readable');
+assert.ok(resetBadge.includes("zh.value?'重置':") && resetBadge.includes("tw.value?'額度重置':zh.value?'额度重置':'Quota reset'"),'visible badge text stays compact while retaining full reset assistive label');
+assert.equal((resetBadge.match(/<span>{{ resetText }}<\/span>/g)||[]).length,1,
+ 'one label, not a stack of status badges');
+assert.ok(!/\[data-status=(?:success|confirmed|observed|declared|expected|preview)\]/.test(resetBadge),
+ 'one shared badge color and icon, no status rainbow');
+assert.ok(!resetBadge.includes('v-if="kind ==='), 'status cannot change the visual icon');
+assert.ok(resetBadge.includes('aria-label="fullResetText +'),'visually uniform badge preserves exact status for screen readers');
 assert.ok(!expansion.includes('<details v-for='),'one single disclosure, never recursively nested accordions');
 assert.ok(radar.includes('<AiSocialEventSources v-if="item.extra.socialPost.eventGroup"'),'reader reuses ranked-details evidence timeline');
 assert.ok(radar.includes(':locale="locale" inline :show-original="isOriginal(item,\'reader\')"'),'reader opens a single evidence popover with visible events, not another nested details');
@@ -125,3 +143,24 @@ await handleAiIntelligence({req:{method:'GET',query:{locale:'undefined-locale'}}
 assert.equal(bad.code,400,'unbounded locale keys must not create arbitrary cache variants');
 assert.ok(socialReads>=1);
 console.log('AI_SOCIAL_SURFACE_PARITY_OK: actual ai-tools handler 4→2, zh-CN/en, Day8 done, no double-merge, category freshness and source semantics');
+
+const announcement = 'We are introducing GPT-6.2 for eligible customers with a phased release. Teams can request early access via the API and Codex. The new service is part of our expanded partnership with @AWS; both teams will work with customers to make the integration available across existing workflows and supported regions. Learn more:';
+const reposts = ['1001','1002','1003'].map((postId,index) => ({
+ postId, id:'ai-author-openai:'+postId, url:'https://x.com/OpenAI/status/'+postId,
+ publishedAt:`2026-12-02T00:${23 + index * 3}:00Z`, title:'Translated title '+index,
+ originalDesc:announcement.replace('@AWS',index===1?'@AWSCloud':'@AWS')+' https://t.co/abcdef'+index,
+ displayMetric:{kind:'views',value:index+1}, extra:{
+  aiSignal:{primarySource:'ai-author-openai'},socialPost:{sourceAccount:'OpenAI',authorRole:'official'},
+  aiAnalysis:{state:'evidence-grounded',kind:'model-release'},
+ },
+}));
+const groupedReposts = mergeAiOfficialReposts(reposts);
+assert.equal(groupedReposts.length,1);
+assert.equal(groupedReposts[0].postId,'1003');
+assert.equal(groupedReposts[0].displayMetric.value,3);
+assert.deepEqual(groupedReposts[0].extra.socialPost.eventGroup.posts.map(x=>x.postId),['1003','1002','1001']);
+assert.equal(mergeAiOfficialReposts([
+ reposts[0], {...reposts[1],originalDesc:reposts[1].originalDesc.replace('eligible','all')},
+ {...reposts[2],publishedAt:'2026-12-02T01:00:00Z'},
+]).length,3,'changed facts and later announcements stay separate');
+assert.deepEqual(mergeAiOfficialReposts(groupedReposts),groupedReposts);

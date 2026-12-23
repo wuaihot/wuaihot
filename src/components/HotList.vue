@@ -11,14 +11,40 @@
     <template #header>
       <div class="header-block">
         <div class="title">
-          <router-link class="name ranking-card-link" :to="detailLocation" @click.stop>
-            <n-avatar
-              class="ico"
-              :src="logoSrc(hotData.name)"
-              :fallback-src="errorLogoUrl"
-            />
-            <n-text class="name-text">{{ sourceLabel }}</n-text>
-          </router-link>
+          <div class="title-main">
+            <router-link class="name ranking-card-link" :to="detailLocation" @click.stop>
+              <n-avatar
+                class="ico"
+                :src="logoSrc(hotData.name)"
+                :fallback-src="errorLogoUrl"
+              />
+              <n-text class="name-text">{{ sourceLabel }}</n-text>
+            </router-link>
+            <n-popover v-if="!isProjectionInstance">
+              <template #trigger>
+                <span
+                  class="card-drag-handle"
+                  role="button"
+                  tabindex="0"
+                  :aria-label="t('hotList.dragSort')"
+                  @click.stop.prevent
+                  @keydown.stop.prevent
+                >
+                  <n-icon :component="Drag" />
+                </span>
+              </template>
+              {{ t("hotList.dragSort") }}
+            </n-popover>
+          </div>
+          <n-button
+            v-if="hotData.name === 'xiaohongshu'"
+            class="no-card-drag"
+            size="tiny"
+            secondary
+            :aria-label="hideXhsText"
+            :title="hideXhsText"
+            @click.stop.prevent="dismissXhs"
+          >{{ hideXhsText }}</n-button>
           <GlobalIndexControls
             v-if="isIndexOverviewSource && hotListData?.data?.length"
             class="header-index-controls"
@@ -29,7 +55,7 @@
           />
           <div
             v-else-if="
-              hotData.name ||
+              hasPeriodOperations ||
               subtypeGroups.length ||
               showNativeOrderControl ||
               showMarketSortControl ||
@@ -43,11 +69,17 @@
               :groups="subtypeGroups"
               :active-value="activeSubType"
               :fallback-label="t('hotList.rankingOptions')"
+              :source-label="sourceLabel"
               @change="changeSubType"
               @click.stop
             />
             <RankingCardOperations
-              v-if="hotData.name"
+              v-if="
+                hasPeriodOperations ||
+                showNativeOrderControl ||
+                showMarketSortControl ||
+                hasCategorySplitControl
+              "
               class="header-ranking-operations"
               :source-name="hotData.name"
               :active-variant="activeSubType"
@@ -181,20 +213,23 @@
                 v-if="item.marketQuote"
                 :style="{ fontSize: store.effectiveListFontSize + 'px' }"
                 class="text market-quote-link"
-                :href="getItemLink(item)"
+                :href="getItemLink(item) || undefined"
                 :target="linkTarget"
                 rel="noopener noreferrer nofollow"
                 :title="getMarketQuoteHoverTitle(item)"
-                @click.stop
+                @click.stop="handleItemLinkClick(item, index, $event)"
               >
                 <div class="market-quote-copy">
                   <div class="market-quote-title-row">
                     <span
                       class="title-text"
-                      :class="{
-                        'no-auto-translate': item.hasReadableTranslation,
-                        notranslate: item.hasReadableTranslation,
-                      }"
+                      :class="[
+                        {
+                          'no-auto-translate': item.hasReadableTranslation,
+                          notranslate: item.hasReadableTranslation,
+                        },
+                        item.resetTitleClasses,
+                      ]"
                       :translate="item.hasReadableTranslation ? 'no' : undefined"
                     >
                       {{ item.displayTitle }}
@@ -221,11 +256,11 @@
                 v-else-if="item.fundMetric"
                 :style="{ fontSize: store.effectiveListFontSize + 'px' }"
                 class="text fund-metric-link"
-                :href="getItemLink(item)"
+                :href="getItemLink(item) || undefined"
                 :target="linkTarget"
                 rel="noopener noreferrer nofollow"
                 :title="cardNativeTitle(item, item.originalTitle)"
-                @click.stop
+                @click.stop="handleItemLinkClick(item, index, $event)"
               >
                 <div class="fund-metric-copy">
                   <span
@@ -256,11 +291,11 @@
                   'has-inline-metric': item.inlineMetric,
                   'has-card-secondary-meta': shouldShowCardSecondaryMeta(item),
                 }"
-                :href="getItemLink(item)"
+                :href="getItemLink(item) || undefined"
                 :target="linkTarget"
                 rel="noopener noreferrer nofollow"
                 :title="cardNativeTitle(item, item.originalTitle)"
-                @click.stop
+                @click.stop="handleItemLinkClick(item, index, $event)"
               >
                 <RankingBadgeGroup
                   v-if="item.inlinePrefixBadges.length"
@@ -272,10 +307,7 @@
                   <span class="item-title-row">
                     <span
                       class="title-text"
-                      :class="{
-                        'no-auto-translate': item.hasReadableTranslation,
-                        notranslate: item.hasReadableTranslation,
-                      }"
+                      :class="[{ 'no-auto-translate': item.hasReadableTranslation, notranslate: item.hasReadableTranslation }, item.resetTitleClasses]"
                       :translate="item.hasReadableTranslation ? 'no' : undefined"
                     >
                       {{ item.displayTitle }}
@@ -304,22 +336,36 @@
                     {{ item.cardSecondaryMeta }}
                   </span>
                 </span>
+                <AiResetStatusBadge
+                  v-if="item.resetStatus"
+                  :status="item.resetStatus"
+                  :vendor="item.resetVendor"
+                  :locale="locale"
+                />
                 <RankingBadgeGroup
                   v-if="item.suffixBadges.length"
                   :badges="item.suffixBadges"
+                  :subtle-suffix="props.hotData.name !== 'weibo'"
                   :native-titles="!canShowItemPreview(item)"
                 />
                 <span
-                  v-if="item.inlineMetric && item.inlineMetric.kind !== 'score'"
+                  v-if="item.verticalMeta?.badgeText && !item.inlineMetric"
+                  class="item-vertical-badge"
+                  :class="`is-${item.verticalMeta.badgeTone || 'neutral'}`"
+                >
+                  {{ item.verticalMeta.badgeText }}
+                </span>
+                <span
+                  v-if="item.inlineMetric && !['score', 'heat'].includes(item.inlineMetric.kind)"
                   class="item-inline-metric"
                   :class="`is-${item.inlineMetric.kind || 'value'}`"
-                  :title="cardNativeTitle(item, `${item.inlineMetric.label} ${item.inlineMetric.value}`)"
                 >
                   <span class="item-inline-metric__label">
                     {{ item.inlineMetric.label }}
                   </span>
                   <strong>{{ item.inlineMetric.value }}</strong>
                 </span>
+
               </n-a>
             </div>
           </div>
@@ -333,57 +379,30 @@
             <div class="loading">
               <n-skeleton text round />
             </div>
-            <button type="button" class="ranking-quick-trigger no-card-drag" :aria-label="previewLabel" @click.stop="toList">{{ previewCopy }}</button>
-            <n-popover v-if="!isProjectionInstance">
-              <template #trigger>
-                <span
-                  class="card-drag-handle"
-                  role="button"
-                  tabindex="0"
-                  :aria-label="t('hotList.dragSort')"
-                  @click.stop.prevent
-                  @keydown.stop.prevent
-                >
-                  <n-icon :component="Drag" />
-                </span>
-              </template>
-              {{ t("hotList.dragSort") }}
-            </n-popover>
+            <n-space class="controls">
+              <button type="button" class="ranking-quick-trigger no-card-drag" :aria-label="previewLabel" @click.stop="toList">{{ previewCopy }}</button>
+            </n-space>
           </div>
         </template>
         <template v-else>
           <div class="message">
-            <n-text class="time" :depth="3" v-if="updateTime">
-              {{ updateTime }}
-              <span v-if="hotListData?.refreshFallback" :title="locale.startsWith('zh') ? '刷新暂未成功，保留上次数据' : 'Refresh unavailable; showing previous data'"> · {{ locale.startsWith('zh') ? '上次数据' : 'Previous data' }}</span>
-            </n-text>
-            <n-text class="time" :depth="3" v-else>
-              {{ t("hotList.updateFailed") }}
-            </n-text>
-            <n-space class="controls">
-              <button type="button" class="ranking-quick-trigger no-card-drag" :aria-label="previewLabel" @click.stop="toList">{{ previewCopy }}</button>
-              <n-popover v-if="!isProjectionInstance">
-                <template #trigger>
-                  <span
-                    class="card-drag-handle"
-                    role="button"
-                    tabindex="0"
-                    :aria-label="t('hotList.dragSort')"
-                    @click.stop.prevent
-                    @keydown.stop.prevent
-                  >
-                    <n-icon :component="Drag" />
-                  </span>
-                </template>
-                {{ t("hotList.dragSort") }}
-              </n-popover>
+            <div class="footer-meta">
+              <n-text class="time" :depth="3" v-if="updateTime">
+                {{ updateTime }}
+                <span v-if="hotListData?.refreshFallback" :title="locale.startsWith('zh') ? '刷新暂未成功，保留上次数据' : 'Refresh unavailable; showing previous data'"> · {{ locale.startsWith('zh') ? '上次数据' : 'Previous data' }}</span>
+                <span v-if="xhsHardStale"> · {{ xhsHardStaleText }}</span>
+              </n-text>
+              <n-text class="time" :depth="3" v-else>
+                {{ t("hotList.updateFailed") }}
+              </n-text>
               <n-popover>
                 <template #trigger>
                   <n-button
+                    class="footer-refresh-btn no-card-drag"
                     size="tiny"
-                    secondary
-                    strong
-                    round
+                    quaternary
+                    circle
+                    :aria-label="t('hotList.refreshLatest')"
                     @click.stop="getNewData"
                   >
                     <template #icon>
@@ -393,6 +412,9 @@
                 </template>
                 {{ t("hotList.refreshLatest") }}
               </n-popover>
+            </div>
+            <n-space class="controls">
+              <button type="button" class="ranking-quick-trigger no-card-drag" :aria-label="previewLabel" @click.stop="toList">{{ previewCopy }}</button>
             </n-space>
           </div>
         </template>
@@ -499,6 +521,7 @@
 </template>
 
 <script setup>
+import { defineAsyncComponent } from "vue";
 import {localizedPublicationUrl,publicationCover} from "@/utils/sourcePublicationPresentation.js";
 import { preservesRankingTitle } from '@/utils/rankingEntityTitles.mjs';
 import { Drag, Fire, Refresh } from "@icon-park/vue-next";
@@ -525,19 +548,29 @@ import {
 import { normalizeRankingBadges } from "@/utils/rankingBadges";
 import UiGlyph from "@/components/ui/UiGlyph.vue";
 import RankingBadgeGroup from "@/components/RankingBadgeGroup.vue";
+import AiResetStatusBadge from "@/components/AiResetStatusBadge.vue";
+import { aiQuotaResetTitleClasses, aiQuotaVendor as resolveAiQuotaVendor } from "@/utils/aiQuotaReset.mjs";
+import { aiQuotaResetStatus } from "@/utils/aiQuotaReset.mjs";
 import RankingCardOperations from "@/components/RankingCardOperations.vue";
 import { mainStore } from "@/store";
+import { isXhsPgyHardStale, xhsPgyStaleLabel } from "@/utils/xhsPgyFreshness.mjs";
 import { useRouter } from "vue-router";
 import { useRankingQuickPreview } from "@/composables/useRankingQuickPreview";
+import { useSourceMockupPreview } from "@/composables/useSourceMockupPreview";
 import { useRankingNavigation } from "@/composables/useRankingNavigation";
+import {
+  buildSourceMockupSession,
+  isSourceMockupEligible,
+  resolveSourceFallbackItemUrl,
+} from "@/utils/weiboMobilePreview.mjs";
 import { useI18n } from "vue-i18n";
 import SubtypeBar from "@/components/SubtypeBar.vue";
-import GlobalIndexControls from "@/components/GlobalIndexControls.vue";
 import {
   buildSourceSubtypeParams,
   getDefaultSourceSubtype,
   getSourceContentControlGroups,
   getSourceContentOptions,
+  getSourcePeriodOptions,
   expandSourceContentVariants,
   getSourceContentVariant,
   readSourceContentPeriod,
@@ -558,6 +591,7 @@ import {
   getMarketQuoteView,
   isMarketQuoteSource,
 } from "@/utils/marketQuote";
+import { getVerticalCardMeta } from "@/utils/verticalCardMeta.mjs";
 import { trackEvent } from "@/utils/track";
 import { DATA_REFRESH_EVENT } from "@/utils/dataRefresh";
 import { formatCompactMetric } from "@/utils/compactMetric";
@@ -593,9 +627,20 @@ import {
 
 const router = useRouter();
 const quickPreview = useRankingQuickPreview();
+const sourceMockupPreview = useSourceMockupPreview();
 const rankingNavigation = useRankingNavigation();
+const GlobalIndexControls = defineAsyncComponent(() => import("@/components/GlobalIndexControls.vue"));
 const store = mainStore();
 const { locale, t } = useI18n({ useScope: "global" });
+const emit = defineEmits(["dismiss-source"]);
+const hideXhsText = computed(() => ({
+  "zh-CN": "隐藏",
+  "zh-TW": "隱藏",
+  en: "Hide",
+  ja: "非表示",
+  ko: "숨기기",
+}[locale.value] || "隐藏"));
+const dismissXhs = () => emit("dismiss-source", "xiaohongshu");
 const isClient = typeof window !== "undefined";
 const isPrerender =
   isClient && window.__PRERENDER_INJECTED && window.__PRERENDER_INJECTED.prerender;
@@ -690,6 +735,7 @@ const previewIsCompactDetail = computed(
   () => previewMode.value === "compact-detail"
 );
 const HOT_LIST_VISIBLE_LIMIT = 15;
+const MOBILE_HOT_LIST_VISIBLE_LIMIT = 8;
 const MARKET_LIST_VISIBLE_LIMIT = 20;
 const API_LOCALIZED_SOURCE_NAMES = new Set([
   "designarena",
@@ -815,12 +861,12 @@ const visibleItems = computed(() => {
     : sortedItems.filter((item) =>
         !normalizeRankingBadges(item?.badges).some((badge) => badge.kind === "pinned")
       );
+  const cardVisibleLimit = isSortableMarketSource.value
+    ? (isDesktop.value ? MARKET_LIST_VISIBLE_LIMIT : MOBILE_HOT_LIST_VISIBLE_LIMIT)
+    : (isDesktop.value ? HOT_LIST_VISIBLE_LIMIT : MOBILE_HOT_LIST_VISIBLE_LIMIT);
   const visibleSourceItems = isIndexOverviewSource.value
     ? pinnedFilteredItems
-    : pinnedFilteredItems.slice(
-        0,
-        isSortableMarketSource.value ? MARKET_LIST_VISIBLE_LIMIT : HOT_LIST_VISIBLE_LIMIT
-      );
+    : pinnedFilteredItems.slice(0, cardVisibleLimit);
   let nextDisplayRank = 1;
   const decoratedItems = visibleSourceItems.map((item) => {
     const originalTitle = String(item?.originalTitle || "");
@@ -856,11 +902,21 @@ const visibleItems = computed(() => {
     const displayAuthor = isMusicArtistSource(props.hotData.name)
       ? String(item?.author || "").trim()
       : "";
-    const cardSecondaryMeta = resolveCardSecondaryMeta(
+    const verticalMeta =
+      !marketQuote && !isMusicArtistSource(props.hotData.name)
+        ? getVerticalCardMeta(
+            { ...item, originalTitle, title: displayTitle, desc: rawDisplayDesc },
+            props.hotData.name,
+            locale.value,
+          )
+        : null;
+    const effectiveTitle = verticalMeta?.displayTitleOverride || displayTitle;
+    const rawCardSecondaryMeta = resolveCardSecondaryMeta(
       item,
       defaultDisplayDesc,
       Boolean(displayAuthor),
     );
+    const cardSecondaryMeta = rawCardSecondaryMeta || verticalMeta?.secondaryMeta || "";
     const rawRankingMeta = getRankingItemMeta(item, locale.value, {
       sourceName: props.hotData.name,
       variant: hotListData.value?.variant || activeSubType.value,
@@ -884,16 +940,21 @@ const visibleItems = computed(() => {
       ...item,
       originalTitle,
       originalDesc,
-      displayTitle,
+      displayTitle: effectiveTitle,
       displayDesc: previewGovernance.description,
       displayAuthor,
       cardSecondaryMeta,
+      verticalMeta,
       previewHeat: previewGovernance.heat,
+      inlineHeatMetric: previewGovernance.inlineHeatMetric,
       inlineMetric: previewGovernance.inlineMetric,
       rankingBadges,
       prefixBadges,
       inlinePrefixBadges,
       suffixBadges,
+      resetStatus: aiQuotaResetStatus(item),
+      resetVendor: resolveAiQuotaVendor(item),
+      resetTitleClasses: aiQuotaResetTitleClasses(item),
       isPinned,
       displayRank,
       marketQuote,
@@ -997,6 +1058,12 @@ const resolveActiveSubtype = (preferred = readSourceSubtype(props.hotData.name))
     : getDefaultSourceSubtype(props.hotData.name);
 };
 const activeSubType = ref(resolveActiveSubtype());
+const xhsHardStale = computed(() => {
+  store.timeData;
+  return isXhsPgyHardStale(props.hotData.name, activeSubType.value,
+    hotListData.value?.updateTime, Date.now());
+});
+const xhsHardStaleText = computed(() => xhsPgyStaleLabel(locale.value));
 const defaultCoverPresentationSource = computed(() =>
   store.defaultNewsArr.find((source) => source.name === props.hotData.name) || null,
 );
@@ -1029,7 +1096,8 @@ const cardCoverPresentationMode = computed(() => {
   );
 });
 const shouldShowCardSecondaryMeta = (item) =>
-  cardCoverPresentationMode.value === COVER_PRESENTATION_MODES.PORTRAIT &&
+  (cardCoverPresentationMode.value === COVER_PRESENTATION_MODES.PORTRAIT ||
+    Boolean(item?.verticalMeta?.secondaryMeta)) &&
   Boolean(String(item?.cardSecondaryMeta || "").trim());
 const CARD_COVER_PRESENTATION_SAMPLE_LIMIT = 16;
 const rememberCardCoverPresentationSample = (event, cover = "") => {
@@ -1092,6 +1160,10 @@ const marketRankDirection = computed(() =>
 const showMarketSortControl = computed(
   () => isSortableMarketSource.value && !showNativeOrderControl.value
 );
+const hasPeriodOperations = computed(() => {
+  subtypeCatalogRevision.value;
+  return getSourcePeriodOptions(props.hotData.name, activeSubType.value).length > 1;
+});
 const shouldProtectEntityTitles = computed(() =>
   shouldProtectEntityTitleTranslation(props.hotData.name, activeSubType.value)
 );
@@ -1141,6 +1213,8 @@ const requestHotListResult = (item, isNew, shouldTranslate, useApi2, targetVaria
     {
       useApi2,
       forceNoCache: Boolean(isNew),
+      timeout: 12000,
+      priority: getReadableTranslationPriority,
     }
   );
 
@@ -1279,7 +1353,10 @@ const getHotListsData = async (name, isNew = false, variant = activeSubType.valu
       store.setSourceApi2(item.name, true);
     }
     if (requestId !== hotListRequestId) return;
-    if (result.code === 200) {
+    if (result.code === 200 && (
+      item.name !== "xiaohongshu" ||
+      (Array.isArray(result.data) && result.data.length > 0)
+    )) {
       variantRuntime[key] = {
         status: "loaded",
         result,
@@ -1296,16 +1373,26 @@ const getHotListsData = async (name, isNew = false, variant = activeSubType.valu
         ...(variantRuntime[key] || {}),
         status: "failed",
       };
-      store.markUnavailable(item.name);
-      if (variant === activeSubType.value) { loadingError.value = !hotListData.value?.data?.length; listLoading.value = false; }
-      $message.error(result.title + result.message);
+      if (item.name !== "xiaohongshu" || !hotListData.value?.data?.length) {
+        store.markUnavailable(item.name);
+      }
+      if (variant === activeSubType.value) {
+        loadingError.value = !hotListData.value?.data?.length;
+        listLoading.value = false;
+      }
+      $message.error(item.name === "xiaohongshu" && result.code === 200
+        ? t("hotList.loadFailedMessage")
+        : result.title + result.message);
     }
   } catch (error) {
     if (item && requestId === hotListRequestId && !isRankingAdmissionFailure(error)) {
       try {
         const retryResponse = await requestHotListResult(item, true, shouldTranslate, useApi2, variant);
         if (requestId !== hotListRequestId) return;
-        if (retryResponse?.result?.code === 200) {
+        if (retryResponse?.result?.code === 200 && (
+          item.name !== "xiaohongshu" ||
+          (Array.isArray(retryResponse.result.data) && retryResponse.result.data.length > 0)
+        )) {
           variantRuntime[key] = {
             status: "loaded",
             result: retryResponse.result,
@@ -1360,7 +1447,63 @@ const getNewData = () => {
   }
 };
 
-const getItemLink = data => localizedPublicationUrl(isDesktop.value ? data?.url || data?.mobileUrl : data?.mobileUrl || data?.url,locale.value);
+const getItemLink = (data) => {
+  const raw = isDesktop.value
+    ? data?.url || data?.mobileUrl
+    : data?.mobileUrl || data?.url;
+  return localizedPublicationUrl(
+    raw || resolveSourceFallbackItemUrl(data, props.hotData?.name),
+    locale.value,
+  );
+};
+
+const handleItemLinkClick = (item, index, event) => {
+  const fallbackUrl = getItemLink(item);
+  if (!fallbackUrl) {
+    event.preventDefault();
+    return;
+  }
+  if (
+    !sourceMockupPreview ||
+    !isSourceMockupEligible({
+      enabled: store.mobileMockupPreview === true,
+      sourceName: props.hotData.name,
+      desktop: isDesktop.value,
+      event,
+      item,
+      fallbackUrl,
+    })
+  ) {
+    return;
+  }
+  event.preventDefault();
+  hidePreview();
+  const rankIndex = item?.displayRank || index + 1;
+  trackEvent({
+    event: "rank_item_click",
+    source: props.hotData.name,
+    subtype: activeSubType.value,
+    category: store.activeCategory,
+    href: fallbackUrl,
+    meta: {
+      itemId: item?.id,
+      itemTitle: item?.title,
+      rankIndex,
+      openMode: "mobile-mockup",
+    },
+  });
+  sourceMockupPreview.open(
+    buildSourceMockupSession({
+      items: visibleItems.value,
+      activeIndex: index,
+      sourceName: props.hotData.name,
+      sourceLabel: sourceLabel.value,
+      getRank: (entry, idx) => entry?.displayRank || idx + 1,
+      getFallbackUrl: (entry) => getItemLink(entry),
+    }),
+    event.currentTarget,
+  );
+};
 
 const getPreviewMediaLayout = (cover) => {
   if (previewMediaCache.has(cover)) return previewMediaCache.get(cover);
@@ -1723,19 +1866,36 @@ const changeSubType = (subtype) => {
   }
   hotListData.value = null;
   updateTime.value = null;
-  loadingError.value = cached?.status === "failed";
-  listLoading.value = cached?.status !== "failed";
-  if (cached?.status !== "failed") {
-    void getHotListsData(props.hotData.name, false, nextSubtype);
-  }
+  // A failed variant is retryable: switching away and back must reissue a
+  // request rather than pinning the error until the user refreshes the page.
+  loadingError.value = false;
+  listLoading.value = true;
+  void getHotListsData(props.hotData.name, cached?.status === "failed", nextSubtype);
 };
+
+// When Display catalogue admission arrives after a cold initial request,
+// recover the currently visible failed variant without a full page refresh.
+watch(subtypeCatalogRevision, () => {
+  if (props.hotData.name !== "xiaohongshu" || !componentActive.value || !isNearViewport.value) return;
+  if (variantRuntimeEntry(activeSubType.value)?.status === "failed") {
+    void getHotListsData(props.hotData.name, true, activeSubType.value);
+  }
+});
 
 // 前往全部列表
 const detailLocation = computed(() => ({
   path: buildRankPath(locale.value, props.hotData.name, activeSubType.value || ""),
   query: { scope: rankingNavigation.scope.value },
 }));
-const previewCopy = computed(() => ({ "zh-CN":"预览", "zh-TW":"預覽", en:"Preview", ja:"プレビュー", ko:"미리보기" })[locale.value] || "Preview");
+const detailCopy = computed(() => ({ "zh-CN":"查看详情", "zh-TW":"查看詳情", en:"Details", ja:"詳細", ko:"상세" })[locale.value] || "Details");
+const detailLabel = computed(() => detailCopy.value + " " + sourceLabel.value);
+const previewCopy = computed(() => ({
+  "zh-CN": isDesktop.value ? "展开全榜" : "全部热榜",
+  "zh-TW": isDesktop.value ? "展開全榜" : "全部熱榜",
+  en: "View all",
+  ja: "すべて見る",
+  ko: "전체 보기",
+})[locale.value] || "View all");
 const previewLabel = computed(() => previewCopy.value + " " + sourceLabel.value);
 const toList = event => {
   if (!props.hotData.name) { $message.error(t("hotList.loadFailedMessage")); return; }
@@ -1941,30 +2101,101 @@ onBeforeUnmount(() => {
 <style lang="scss" scoped>
 .ranking-card-link { color:inherit; text-decoration:none; }
 .ranking-card-link:focus-visible { outline:2px solid var(--n-primary-color); outline-offset:3px; border-radius:4px; }
-.ranking-quick-trigger { border:0; border-radius:4px; height:24px; padding:0 7px; font:inherit; font-size:12px; color:var(--n-text-color-2); background:var(--n-action-color); cursor:pointer; }
+.ranking-detail-trigger,
+.ranking-quick-trigger {
+  display:inline-flex; align-items:center; justify-content:center;
+  border:0; border-radius:4px; height:24px; padding:0 7px; font:inherit; font-size:12px;
+  color:var(--n-text-color-2); background:var(--n-action-color); cursor:pointer; text-decoration:none; white-space:nowrap;
+}
+.ranking-detail-trigger { background:transparent; color:var(--n-text-color-3, var(--n-text-color-2)); padding:0 5px; }
+.ranking-detail-trigger:hover, .ranking-detail-trigger:focus-visible,
 .ranking-quick-trigger:hover, .ranking-quick-trigger:focus-visible { color:var(--n-primary-color); }
-@media(max-width:680px) { .ranking-quick-trigger { position:relative; } .ranking-quick-trigger::before { content:""; position:absolute; inset:-10px 0; } }
+@media(max-width:680px) { .ranking-detail-trigger, .ranking-quick-trigger { position:relative; } .ranking-detail-trigger::before, .ranking-quick-trigger::before { content:""; position:absolute; inset:-10px 0; } }
 .hot-list {
   border-radius: 12px;
   transition: all 0.3s;
   cursor: pointer;
   .header-block {
     display: block;
+    position: relative;
   }
   .title {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
     font-size: 16px;
     height: 32px;
     min-width: 0;
-    .name {
+    .title-main {
       display: flex;
       align-items: center;
       flex: 1 1 0;
       min-width: 0;
-      max-width: none;
+    }
+    .card-drag-handle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border-radius: 6px;
+      color: var(--n-text-color-3, var(--n-text-color-2));
+      background: transparent;
+      cursor: grab;
+      touch-action: none;
+      transition: opacity 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+
+      &:hover {
+        color: var(--n-text-color);
+        background: rgba(127, 127, 127, 0.16);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--n-close-color-pressed);
+        outline-offset: 2px;
+      }
+
+      &:active {
+        cursor: grabbing;
+      }
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .card-drag-handle {
+        width: 0;
+        max-width: 0;
+        height: 20px;
+        margin-left: 0;
+        overflow: hidden;
+        opacity: 0;
+        pointer-events: none;
+        transform: translateX(-4px);
+        transition:
+          width 0.16s ease,
+          max-width 0.16s ease,
+          margin-left 0.16s ease,
+          opacity 0.16s ease,
+          transform 0.16s ease,
+          color 0.16s ease,
+          background-color 0.16s ease;
+      }
+    }
+    @media (hover: none), (pointer: coarse), (max-width: 768px) {
+      .card-drag-handle {
+        margin-left: 6px;
+        opacity: 0.78;
+        pointer-events: auto;
+      }
+    }
+    .name {
+      display: flex;
+      align-items: center;
+      flex: 0 1 auto;
+      min-width: 0;
+      max-width: 100%;
       .n-avatar {
         background-color: transparent;
         width: 25px;
@@ -1994,9 +2225,10 @@ onBeforeUnmount(() => {
       display: flex;
       align-items: center;
       justify-content: flex-end;
-      flex: 0 1 46%;
+      gap: 2px;
+      flex: 0 1 auto;
       min-width: 0;
-      max-width: 46%;
+      max-width: 58%;
       margin-left: auto;
     }
 
@@ -2053,57 +2285,80 @@ onBeforeUnmount(() => {
     .lists .item .num { width: var(--ranking-card-compact-rank-size); height: var(--ranking-card-compact-rank-size); min-width: var(--ranking-card-compact-rank-size); margin-right: var(--ranking-card-compact-rank-gap); border-radius: 6px; }
   }
 
+  @media (hover: hover) and (pointer: fine) {
+    &:hover .title .card-drag-handle,
+    &:focus-within .title .card-drag-handle,
+    .title .card-drag-handle:focus-visible {
+      width: 20px;
+      max-width: 20px;
+      margin-left: 6px;
+      opacity: 0.78;
+      pointer-events: auto;
+      transform: translateX(0);
+    }
+  }
+
   .message {
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
+    gap: 8px;
     font-size: 12px;
     height: 24px;
 
+    .footer-meta {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+
     .time {
-      padding: 0 6px;
+      padding: 0 4px 0 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .footer-refresh-btn {
+      flex: 0 0 auto;
+      color: var(--n-text-color-3, var(--n-text-color-2));
+      &:hover {
+        color: var(--n-primary-color);
+      }
+    }
+
+    .controls {
+      flex: 0 0 auto;
     }
 
     .loading {
       flex: 1 1 auto;
       min-width: 0;
     }
-
-    .card-drag-handle {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      flex: 0 0 auto;
-      width: 34px;
-      height: 22px;
-      border-radius: 999px;
-      color: var(--n-text-color-2);
-      background: rgba(127, 127, 127, 0.14);
-      cursor: grab;
-      touch-action: none;
-      transition: color 0.2s ease, background-color 0.2s ease;
-
-      &:hover {
-        color: var(--n-text-color);
-        background: rgba(127, 127, 127, 0.2);
-      }
-
-      &:focus-visible {
-        outline: 2px solid var(--n-close-color-pressed);
-        outline-offset: 2px;
-      }
-
-      &:active {
-        cursor: grabbing;
-      }
-    }
   }
 
   :deep(.news-list) {
     height: 300px;
 
+    .n-scrollbar-container {
+      overscroll-behavior: auto;
+    }
+
     .n-scrollbar-rail {
       right: 0;
+    }
+
+    @media (max-width: 680px) {
+      height: auto !important;
+      max-height: none !important;
+      .n-scrollbar-container {
+        overflow: visible !important;
+        height: auto !important;
+      }
+      .n-scrollbar-rail {
+        display: none !important;
+      }
     }
 
     .error {
@@ -2254,21 +2509,20 @@ onBeforeUnmount(() => {
         &.one,
         &.two,
         &.three {
-          background-color: var(--n-border-color);
-          font-size: 14px;
-          font-weight: 820;
+          color: #fff;
+          font-weight: 700;
         }
 
         &.one {
-          color: #ea444d;
+          background-color: #ea444d;
         }
 
         &.two {
-          color: #ed702d;
+          background-color: #ed702d;
         }
 
         &.three {
-          color: #eead3f;
+          background-color: #eead3f;
         }
 
         &.is-pinned {
@@ -2322,6 +2576,27 @@ onBeforeUnmount(() => {
           overflow: hidden;
           -webkit-box-orient: vertical;
           -webkit-line-clamp: 2;
+        }
+
+        .title-text.is-quota-reset {
+          color: var(--ai-vendor-openai-ink);
+          font-weight: 600;
+          &.is-vendor-antigravity {
+            background-image: var(--ai-vendor-antigravity-text-gradient);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            -webkit-text-fill-color: transparent;
+          }
+          &.is-vendor-openai {
+            color: var(--ai-vendor-openai-ink);
+          }
+          &.is-vendor-claude {
+            color: var(--ai-vendor-claude-ink);
+          }
+          &.is-vendor-grok {
+            color: var(--ai-vendor-grok-ink);
+          }
         }
 
         .item-secondary-meta {
@@ -2394,6 +2669,11 @@ onBeforeUnmount(() => {
             font-variant-numeric: tabular-nums;
           }
 
+          &.is-heat .n-icon {
+            align-self: center;
+            font-size: 13px;
+          }
+
           &.is-score {
             margin-left: 0;
             color: var(--n-warning-color, #f0a020);
@@ -2403,6 +2683,51 @@ onBeforeUnmount(() => {
               color: inherit;
               font-weight: 720;
             }
+          }
+        }
+
+        .item-vertical-badge {
+          flex: 0 0 auto;
+          align-self: center;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          margin-left: auto;
+          padding: 1.5px 6px;
+          border-radius: 5px;
+          font-size: 11px;
+          font-weight: 600;
+          line-height: 1.35;
+          font-variant-numeric: tabular-nums;
+          white-space: nowrap;
+          color: var(--n-text-color-2);
+          background: var(--n-action-color);
+          border: 1px solid var(--n-border-color);
+
+          &.is-blue {
+            color: #1d4ed8;
+            background: rgba(37, 99, 235, 0.09);
+            border-color: rgba(37, 99, 235, 0.18);
+          }
+          &.is-green {
+            color: #047857;
+            background: rgba(16, 185, 129, 0.11);
+            border-color: rgba(16, 185, 129, 0.22);
+          }
+          &.is-amber {
+            color: #b45309;
+            background: rgba(217, 119, 6, 0.11);
+            border-color: rgba(217, 119, 6, 0.22);
+          }
+          &.is-red {
+            color: #b91c1c;
+            background: rgba(220, 38, 38, 0.1);
+            border-color: rgba(220, 38, 38, 0.2);
+          }
+          &.is-purple {
+            color: #6d28d9;
+            background: rgba(124, 58, 237, 0.1);
+            border-color: rgba(124, 58, 237, 0.2);
           }
         }
 
@@ -2782,4 +3107,14 @@ onBeforeUnmount(() => {
   }
 }
 
+</style>
+
+<style lang="scss">
+html[data-dailyhot-theme="dark"] .hot-list .item-vertical-badge {
+  &.is-blue { color: #93c5fd; background: rgba(59, 130, 246, 0.2); border-color: rgba(59, 130, 246, 0.32); }
+  &.is-green { color: #6ee7b7; background: rgba(16, 185, 129, 0.2); border-color: rgba(16, 185, 129, 0.32); }
+  &.is-amber { color: #fcd34d; background: rgba(245, 158, 11, 0.2); border-color: rgba(245, 158, 11, 0.32); }
+  &.is-red { color: #fca5a5; background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.32); }
+  &.is-purple { color: #c4b5fd; background: rgba(139, 92, 246, 0.2); border-color: rgba(139, 92, 246, 0.32); }
+}
 </style>

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { getRankingItemTimestamp } from "../src/utils/rankingItemMeta.js";
 
 const read = (path) => fs.readFileSync(path, "utf8");
 
@@ -78,7 +79,7 @@ assert.match(
 );
 assert.match(
   hotList,
-  /\.item-inline-metric[\s\S]{0,520}&\.is-score[\s\S]{0,180}color: var\(--n-warning-color, #f0a020\)/,
+  /\.item-inline-metric[\s\S]{0,750}&\.is-score[\s\S]{0,180}color: var\(--n-warning-color, #f0a020\)/,
   "card score values must keep the established colored score treatment",
 );
 assert.match(
@@ -207,4 +208,62 @@ for (const [name, source] of Object.entries({ stream, rail, hotList, list })) {
   assert.doesNotMatch(source, /<UiGlyph[^>]*name="fire"/, `${name} must not replace the established heat icon with a custom UiGlyph fire`);
 }
 
+assert.ok(hotList.includes("inlineHeatMetric: previewGovernance.inlineHeatMetric"),
+  "governed heat metadata must stay available for preview / detail consumers");
+assert.ok(!hotList.includes("v-else-if=\"item.inlineHeatMetric?.key === 'hot'\""),
+  "card heat must not steal width from the constrained title");
+assert.ok(hotList.includes("!['score', 'heat'].includes(item.inlineMetric.kind)"),
+  "governed heat must not appear after the card title");
+assert.ok(stream.includes("entry.inlineMetric.kind !== 'heat'"),
+  "category list heat must not appear after the article title");
+assert.ok(!stream.includes("v-else-if=\"!showDescriptions && entry.rankingMeta?.primaryMetric?.key === 'hot'\""),
+  "category stream must not reinstate title-tail heat through the fallback branch");
+assert.ok(stream.includes('metric.key === \'hot\''),
+  "detailed category metadata must still display the authentic source heat");
+console.log("HEAT_TITLE_SPACE_OK: heat stays in detail metadata, card and list titles retain width");
+
+const badgeModule = read("src/utils/rankingBadges.js");
+const badgeGroup = read("src/components/RankingBadgeGroup.vue");
+assert.match(api, /normalizeTrendsRankingItem =[\s\S]{0,190}normalizeTrendsDisplayMetric\(item\)[\s\S]{0,130}\.\.\.normalizedItem/,
+  "Display ranking normalization must retain upstream badge arrays unchanged");
+assert.match(badgeModule, /if \(!Array\.isArray\(badges\)\) return \[\]/,
+  "missing official badges must remain absent, not inferred from titles");
+assert.ok(hotList.includes("props.hotData.name !== 'weibo'"),
+  "Weibo official suffix badges must retain their colored visual meaning");
+assert.ok(stream.includes("entry.sourceName !== 'weibo'"),
+  "category stream must preserve Weibo native suffix badges");
+assert.ok(badgeGroup.includes("subtleSuffix: Boolean") &&
+  badgeGroup.includes("'is-subtle-suffix': isSubtleSuffix(badge)"),
+  "the shared renderer must gate lightweight suffix mode explicitly");
+for (const expected of ["badge.prominence !== 'strong'","!badge.animated","!iconUrl(badge)","badge.placement !== 'prefix'"])
+  assert.ok(badgeGroup.includes(expected),"official graphic, animated, prominent and prefix states must be retained");
+const subtleStart=badgeGroup.indexOf(".ranking-badge.is-subtle-suffix {");
+assert.notEqual(subtleStart,-1);
+const subtleCss=badgeGroup.slice(subtleStart,badgeGroup.indexOf("}",subtleStart));
+assert.match(subtleCss,/background:\s*transparent;/);
+assert.match(subtleCss,/border-radius:\s*0;/);
+assert.match(subtleCss,/color:\s*var\(--n-text-color-3/);
+assert.ok(badgeGroup.includes(':aria-label="badge.label"'),"badge labels remain accessible");
+assert.ok(badgeGroup.includes(':title="nativeTitles && !isSubtleSuffix(badge) ? badge.label : undefined"'),
+  "plain suffixes must not add a native hover repeating their exact accessible text");
+assert.ok(badgeGroup.includes("'is-subtle-suffix': isSubtleSuffix(badge)"),
+  "the same semantic eligibility predicate must drive both text style and tooltip admission");
+console.log("RANKING_SUFFIX_TYPOGRAPHY_OK: native Weibo badges retained, other factual suffixes remain subtle");
+// A Display API gateway request at 16:00 cannot turn a 3-day-old or
+// unknown source collection into a current ranking. Legacy adapter fallback
+// remains unchanged; strict Trends normalization must preserve the unknown.
+const sampleSourceAt = "2026-10-14T08:05:15.617Z";
+assert.equal(getRankingItemTimestamp({}, "", { fallbackToNow: false }), null,
+  "unknown ranking source time must not silently become Date.now");
+assert.equal(getRankingItemTimestamp({}, sampleSourceAt, { fallbackToNow: false }), Date.parse(sampleSourceAt));
+assert.equal(getRankingItemTimestamp({ publishedAt: "2026-10-13T01:00:00Z" }, sampleSourceAt,
+  { fallbackToNow: false }), Date.parse("2026-10-13T01:00:00Z"));
+assert.ok(Number.isFinite(getRankingItemTimestamp({}, "")),
+  "legacy adapters retain their previous current-clock fallback");
+assert.ok(api.includes("getRankingItemTimestamp(normalizedItem, updateTime, { fallbackToNow: false })"));
+assert.ok(api.includes('gatewayObservedAt: payload?.observation?.observedAt || null'));
+assert.ok(api.includes('const rawUpdatedAt = feed?.updatedAt;'));
+assert.ok(!api.includes('payload?.observation?.observedAt ||\\n    new Date().toISOString()'),
+  "gateway observation and request clock must not spoof upstream last-success timestamp");
+console.log("TRENDS_SOURCE_TIME_INTEGRITY_OK: source update vs observed gateway, unknown, item publication, legacy fallback");
 console.log("[ranking-meta-consumers] result variant, shared resolver and semantic primary states verified");

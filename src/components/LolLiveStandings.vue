@@ -14,7 +14,7 @@
           <div class="playoff-tree" :style="{height:playoffLayout.height+'px','--playoff-row':playoffLayout.rowHeight+'px'}">
             <svg class="playoff-connections" :viewBox="`0 0 1000 ${playoffLayout.height}`" preserveAspectRatio="none" aria-hidden="true"><path v-for="edge in playoffLayout.edges" :key="edge.from" :d="edge.path" :class="{'is-tracked': teamPath.edges.has(`${edge.from}>${edge.to}:${edge.slot}`)}" /></svg>
             <section v-for="round in playoffLayout.rounds" :key="round.column" class="playoff-column">
-              <LolOfficialMatch v-for="node in round.matches" :key="node.match.id" :style="{gridRow:`${node.start} / span ${node.span}`}" :match="node.match" :chinese="isChinese" :tracked="tracked" :pinned="activeTeam" :highlighted="Boolean(tracked && teamPath.ids.has(node.match.structuralId))" :knockout="true" :pending-labels="pendingLabels(node.match)" :highlighted-slots="[1,2].filter(slot=>teamPath.slots.has(`${node.match.structuralId}:${slot}`))" @hover="hovered=$event" @focus="focused=$event" @pin="pinTeam" />
+              <LolOfficialMatch v-for="node in round.matches" :key="node.match.id" :style="{gridRow:`${node.start} / span ${node.span}`}" :match="node.match" :display-label="playoffMatchLabel(node.match)" :chinese="isChinese" :tracked="tracked" :pinned="activeTeam" :highlighted="Boolean(tracked && teamPath.ids.has(node.match.structuralId))" :knockout="true" :pending-labels="pendingLabels(node.match)" :highlighted-slots="[1,2].filter(slot=>teamPath.slots.has(`${node.match.structuralId}:${slot}`))" @hover="hovered=$event" @focus="focused=$event" @pin="pinTeam" />
             </section>
           </div>
         </div>
@@ -36,7 +36,7 @@
 <script setup>
 import {computed,onBeforeUnmount,onMounted,ref,watch} from 'vue';
 import LolOfficialMatch from '@/components/LolOfficialMatch.vue';
-import {officialMatchLabel,officialPlayoffLayout,officialTeamPath} from '@/utils/lolPhaseLayout.js';
+import {officialPlayoffLayout,officialPlayoffDisplayLabel,officialTeamPath} from '@/utils/lolPhaseLayout.js';
 const props=defineProps({locale:{type:String,default:'zh-CN'},date:String,refreshKey:[String,Number],fallbackEntries:{type:Array,default:()=>[]}});
 const emit=defineEmits(['stage-url']);
 const snapshot=ref(null),selected=ref(''),loading=ref(false),error=ref(false),activeTeam=ref(''),hovered=ref(''),focused=ref('');
@@ -54,8 +54,9 @@ const pinTeam=code=>{hovered.value='';focused.value='';activeTeam.value=activeTe
 const tracked=computed(()=>hovered.value||focused.value||activeTeam.value);
 const teamClass=code=>({'is-active':tracked.value===code,'is-muted':Boolean(tracked.value && tracked.value!==code)});
 const playoffLayout=computed(()=>officialPlayoffLayout(current.value?.matches||[]));
+const playoffMatchLabel=match=>officialPlayoffDisplayLabel(match,playoffLayout.value,isChinese.value);
 const teamPath=computed(()=>officialTeamPath(current.value?.matches||[],tracked.value));
-const pendingLabels=match=>match.teams.map((_,index)=>{const from=current.value.matches.find(m=>m.next?.structuralId===match.structuralId&&m.next.slot===index+1);return from ? officialMatchLabel(from,isChinese.value)+(isChinese.value?' 胜者':' winner') : ''});
+const pendingLabels=match=>match.teams.map((_,index)=>{const from=current.value.matches.find(m=>m.next?.structuralId===match.structuralId&&m.next.slot===index+1);return from ? playoffMatchLabel(from)+(isChinese.value?' 胜者':' winner') : ''});
 const checkedTime=computed(()=>new Intl.DateTimeFormat(props.locale,{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(snapshot.value.updateTime)));
 const load=async()=>{const version=++request;controller?.abort();controller=new AbortController();loading.value=true;try{const r=await fetch('/api/lol-event-snapshot?event=demacia-cup-2026',{signal:controller.signal});const data=await r.json();if(!r.ok||data.code!==200)throw Error('unavailable');if(version!==request)return;snapshot.value=data;error.value=false;if(!selected.value)selected.value=data.phases.at(-1)?.key||'swiss';}catch{if(version===request)error.value=true}finally{if(version===request)loading.value=false}};
 watch(()=>props.refreshKey,load);onMounted(load);onBeforeUnmount(()=>{request++;controller?.abort()});

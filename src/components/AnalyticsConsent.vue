@@ -23,7 +23,12 @@
             <n-button tertiary @click="declineAndExit">
               {{ t("consent.rejectAndLeave") }}
             </n-button>
-            <n-button tertiary @click="openDetails">
+            <n-button
+              tertiary
+              :aria-expanded="detailsOpen"
+              :aria-controls="detailsOpen ? 'analytics-consent-details' : undefined"
+              @click="openDetails"
+            >
               {{ detailsOpen ? t("consent.collapseDetails") : t("consent.viewDetails") }}
             </n-button>
             <n-button type="primary" @click="acceptRequiredOnly">
@@ -34,6 +39,7 @@
           <Transition name="details-expand">
             <div
               v-if="detailsOpen"
+              id="analytics-consent-details"
               class="details"
               role="region"
               :aria-label="t('consent.detailsAria')"
@@ -279,25 +285,39 @@ onBeforeUnmount(() => {
   bottom: 0;
   z-index: 80;
   display: flex;
-  justify-content: center;
+  justify-content: flex-end;
   align-items: flex-end;
-  padding: 16px;
+  padding: 14px;
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
   pointer-events: none;
 }
 
 .analytics-consent {
-  width: min(760px, calc(100vw - 28px));
-  padding: 14px 16px;
-  border-radius: 20px;
+  width: min(420px, calc(100vw - 28px));
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border-radius: 14px;
   background: var(--consent-bg);
   border: 1px solid var(--consent-border);
   box-shadow: var(--consent-shadow);
   backdrop-filter: blur(18px);
   display: grid;
   grid-template-columns: 1fr;
-  gap: 12px;
+  gap: 9px;
   align-items: stretch;
   pointer-events: auto;
+}
+
+/* Expanded settings may be wider; the first-visit surface must stay compact. */
+.analytics-consent.details-visible {
+  width: min(680px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.analytics-consent:not(.details-visible) .eyebrow {
+  display: none;
 }
 
 .copy {
@@ -315,21 +335,21 @@ onBeforeUnmount(() => {
 }
 
 .title {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 700;
-  line-height: 1.45;
+  line-height: 1.4;
   color: var(--consent-title) !important;
   max-width: 56ch;
 }
 
 .desc {
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 1.45;
   color: var(--consent-desc) !important;
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 2;
 }
 
 .analytics-consent.details-visible .desc {
@@ -338,16 +358,17 @@ onBeforeUnmount(() => {
 
 .actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 6px;
   justify-content: flex-end;
   align-items: center;
-  padding-top: 2px;
-  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  padding-top: 0;
 }
 
 .actions :deep(.n-button) {
-  min-width: 122px;
+  flex: 1 1 0;
+  min-width: 0;
+  --n-height: 42px !important;
 }
 
 .actions :deep(.n-button .n-button__content) {
@@ -406,6 +427,13 @@ onBeforeUnmount(() => {
   align-items: flex-start;
 }
 
+/* Expanded privacy actions remain real touch targets as well as the
+   three compact first-visit choices. Do not change consent semantics. */
+.details-footer :deep(.n-button) {
+  min-height: 44px;
+  --n-height: 44px !important;
+}
+
 .footer-text {
   max-width: 420px;
   font-size: 13px;
@@ -457,6 +485,7 @@ onBeforeUnmount(() => {
   }
 
   .analytics-consent.details-visible {
+    width: calc(100vw - 16px);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -497,7 +526,7 @@ onBeforeUnmount(() => {
     flex: 1 1 0;
     min-width: 0;
     width: auto;
-    --n-height: 30px !important;
+    --n-height: 44px !important;
     --n-font-size: 12px !important;
     --n-padding: 0 7px !important;
   }
@@ -533,6 +562,16 @@ onBeforeUnmount(() => {
 
   .footer-text {
     max-width: none;
+  }
+}
+/* Do not animate the notice or its expandable privacy settings for users
+   who have requested reduced motion at the operating-system level. */
+@media (prefers-reduced-motion: reduce) {
+  .consent-fade-enter-active,
+  .consent-fade-leave-active,
+  .details-expand-enter-active,
+  .details-expand-leave-active {
+    transition: none;
   }
 }
 </style>

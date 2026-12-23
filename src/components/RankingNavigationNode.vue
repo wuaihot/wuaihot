@@ -28,8 +28,8 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useRankingNavigation } from '@/composables/useRankingNavigation';
-import { getSourceLogo, getSourceLogoFallback } from '@/utils/sourceLogos';
-const handleLogoError = event => { if (event.target) { event.target.onerror = null; event.target.src = getSourceLogoFallback(); } };
+import { getSourceLogo, applySourceLogoFallbackOnce } from '@/utils/sourceLogos';
+const handleLogoError = event => { applySourceLogoFallbackOnce(event); };
 const props = defineProps({ node: { type: Object, required: true }, copy: { type: Object, required: true }, forceExpanded: Boolean });
 const { preferences, scope, sourceName, variant, isList, currentNavigationPath, nodeLocation, navigate, isFavorite, toggleFavorite } = useRankingNavigation();
 const route = useRoute();

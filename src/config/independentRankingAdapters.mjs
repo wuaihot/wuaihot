@@ -20,6 +20,13 @@ export const INDEPENDENT_RANKING_ADAPTERS = Object.freeze({
   designarena: { transport: "same-origin" },
   paperswithcode: { transport: "same-origin" },
   "reddit-localllama": { transport: "same-origin" },
+  "ecb-news": { transport: "same-origin" },
+  "hf-models": { transport: "same-origin" },
+  "hf-papers": { transport: "same-origin" },
+  "huggingface-blog": { transport: "same-origin" },
+  "openai-news": { transport: "same-origin" },
+  "openai-research": { transport: "same-origin" },
+  "sec-news": { transport: "same-origin" },
 });
 export const hasIndependentRankingAdapter = (sourceName) =>
   Object.prototype.hasOwnProperty.call(INDEPENDENT_RANKING_ADAPTERS, String(sourceName || ""));

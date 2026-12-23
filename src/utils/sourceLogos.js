@@ -1,4 +1,5 @@
 import { getPublicAssetUrl } from "@/utils/publicAssets";
+import { setImageFallbackOnce } from "./guardedImageFallback.mjs";
 
 const SOURCE_LOGO_MAP = {
   "super-deals": "/logo/wool/super-deals.png",
@@ -8,7 +9,9 @@ const SOURCE_LOGO_MAP = {
   "douban-pet-wool": "/logo/douban-group.png",
   "steam": "https://store.steampowered.com/favicon.ico",
   "epic-free-games": "/logo/game/epic.ico",
+  "xiaoheihe": "/logo/game/xiaoheihe.png",
   "xiaoheihe-deals": "/logo/game/xiaoheihe.png",
+  erbingapp: "/logo/game/diershoubing.ico",
   ggdeals: "https://gg.deals/favicon.ico",
   "gog-deals": "/logo/game/gog.ico",
   "sonkwo-deals": "/logo/game/sonkwo.ico",
@@ -23,7 +26,7 @@ const SOURCE_LOGO_MAP = {
   sse: "https://www.sse.com.cn/favicon.ico",
   szse: "https://res.szse.cn/common/images/favicon.ico",
   hkex: "https://www.hkex.com.hk/assets/images/favicon.png",
-  nasdaq: "https://www.nasdaq.com/sites/acquia.prod/files/favicon.ico",
+  nasdaq: "/logo/market/nasdaq.ico",
   nyse: "/logo/market/nyse.gif",
   twse: "https://www.twse.com.tw/favicon.ico",
   nse: "https://www.nseindia.com/assets/images/favicon.ico",
@@ -136,6 +139,7 @@ const SOURCE_LOGO_MAP = {
   "modeldial-radar": "/logo/platforms/modeldial-radar.ico",
   stackoverflow: "/logo/platforms/stackoverflow.png",
   "usgs-earthquakes": "/logo/platforms/usgs.png",
+  history: "/logo/platforms/wikipedia.png",
   wikipedia: "/logo/platforms/wikipedia.png",
   "openrouter-rankings": "/logo/ai/openrouter-rankings.svg",
   artificialanalysis: "/logo/ai/artificialanalysis.png",
@@ -215,6 +219,14 @@ const SOURCE_LOGO_MAP = {
   "abc-au-news": "/logo/global/abc-au-news.png",
   "rnz-news": "/logo/global/rnz-news.png",
   "wired": "/logo/global/wired.png",
+  "ecb-news": "/logo/platforms/ecb-press.ico",
+  "sec-news": "/logo/platforms/sec-press-releases.ico",
+  "steam-deals": "https://store.steampowered.com/favicon.ico",
+  "polymarket": "/logo/global/polymarket.png",
+  "qiita-trend": "/logo/global/qiita-trend.png",
+  "zenn-trend": "/logo/global/zenn-trend.png",
+  "geeknews-kr": "/logo/global/geeknews-kr.ico",
+  "ithome-tw": "/logo/global/ithome-tw.ico",
 };
 
 const SOURCE_LOGO_ALIAS_MAP = {
@@ -236,3 +248,8 @@ export const getSourceLogo = (name) => {
 
 export const getSourceLogoFallback = () =>
   getPublicAssetUrl("/ico/favicon.png");
+
+// Never reassign a failed fallback image: Vue @error listeners remain active
+// even if DOM .onerror is cleared, and repeating the src can flood requests.
+export const applySourceLogoFallbackOnce = event =>
+  setImageFallbackOnce(event, getSourceLogoFallback());

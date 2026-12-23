@@ -10,9 +10,51 @@ const publishedMs = Date.parse(publishedAt);
 const updateTime = "2026-09-14T02:00:00.000Z";
 
 assert.equal(
-  getRankingItemTimestamp({ timestamp: 123, publishedAt }, updateTime),
-  123,
-  "provider timestamp must keep priority",
+  getRankingItemTimestamp({ timestamp: publishedMs, publishedAt: "2026-09-13T01:00:00Z" }, updateTime),
+  publishedMs,
+  "real provider epoch milliseconds must keep priority",
+);
+assert.equal(
+  getRankingItemTimestamp({ timestamp: String(publishedMs), publishedAt: "" }, updateTime),
+  publishedMs,
+  "numeric-string epoch milliseconds must normalize to a number",
+);
+assert.equal(
+  getRankingItemTimestamp({ timestamp: Math.floor(publishedMs / 1000) }, updateTime),
+  Math.floor(publishedMs / 1000) * 1000,
+  "real provider epoch seconds must normalize to milliseconds",
+);
+for (const opaqueTimestamp of [123, 0, -1, Number.NaN, 7706132006567969000, Date.now()+3600000]) {
+  assert.equal(
+    getRankingItemTimestamp({ timestamp: opaqueTimestamp, publishedAt }, updateTime),
+    publishedMs,
+    "placeholder, opaque ID and future timestamp must never override real publication time",
+  );
+  assert.equal(
+    getRankingItemTimestamp({ timestamp: opaqueTimestamp }, "", { fallbackToNow: false }),
+    null,
+    "unknown source time must remain unknown instead of fabricating a publication date",
+  );
+}
+assert.equal(
+  getRankingItemTimestamp({ timestamp: 7706132006567969000 }, updateTime, { fallbackToNow: false }),
+  Date.parse(updateTime),
+  "Toutiao 19-digit opaque identifiers must never create impossible future dates",
+);
+assert.equal(
+  getRankingItemTimestamp({ timestamp: 0 }, updateTime, { fallbackToNow: false }),
+  Date.parse(updateTime),
+  "Baidu zero placeholder must not be treated as Unix epoch",
+);
+assert.equal(
+  getRankingItemTimestamp({ timestamp: "7706132006567969000" }, updateTime, { fallbackToNow: false }),
+  Date.parse(updateTime),
+  "opaque item IDs encoded as decimal strings must also be rejected",
+);
+assert.equal(
+  getRankingItemTimestamp({ timestamp: publishedAt }, "", { fallbackToNow: false }),
+  publishedMs,
+  "genuine ISO publication timestamps remain supported",
 );
 assert.equal(
   getRankingItemTimestamp({ publishedAt }, updateTime),

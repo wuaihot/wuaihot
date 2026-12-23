@@ -24,6 +24,10 @@ assert.equal(moveModelBoardSelection(base,'livebench',-1),null,'keyboard left bo
 assert.equal(moveModelBoardSelection(base,'consensus',1),null,'keyboard right boundary respected');
 
 const model=readFileSync('src/components/AiModelExplorer.vue','utf8');
+assert.ok(model.includes("board(key)?.sourceConfiguration==='text_style_control'"),
+  'Arena Style Control method appears in tooltips only when source attests the config');
+assert.ok(model.includes("?' · Style Control':''"),
+  'unverified or pre-migration Arena must not falsely claim Style Control');
 const page=readFileSync('src/views/AiTopic.vue','utf8');
 const ai=readFileSync('src/components/AiIntelligenceBoard.vue','utf8');
 const chigua=readFileSync('src/views/ChiguaTopic.vue','utf8');
@@ -49,6 +53,9 @@ assert.ok(logos.includes('livebench: "/logo/ai/livebench.svg"')&&logos.includes(
 assert.ok(model.includes('getSourceLogo(s.name)')&&model.includes("o.value==='aa'?'artificialanalysis'")&&model.includes("o.value==='arena'?'arena-ai'"),'public source variants and built-in boards reuse category platform logos');
 assert.ok(!model.includes('class="model-board-tools"')&&!model.includes('class="model-caption"')&&!model.includes('<footer>'),'repeat footer/caption and redundant lower tools row are removed');
 assert.ok(model.includes('height:300px')&&model.includes('defineExpose({refresh,loading,reset})'),'the compact cards keep programmatic reset via header action');
+assert.ok(model.includes("key==='arena'&&typeof row.arenaRating==='number'") &&
+  model.includes('rowMetricTitle(row,key)') && model.includes('Arena / Hugging Face · CC BY 4.0'),
+  'Arena original user preference rating, vote count and licensed dataset attribution must be visible without treating them as capability scores');
 assert.ok(page.includes('class="ai-header-right"')&&page.includes('class="ai-model-reset"')&&page.includes('class="ai-model-help"'),'banner actions, methodology and reset are grouped on the right');
 assert.ok(page.includes("'is-intelligence-workspace': !modelView && !monitorView")&&page.includes('is-intelligence-workspace :deep(.ai-board)'),'AI Intelligence banner is joined to its existing four lanes without changing card internals');
 assert.ok(page.includes('border:0;font-size:13px')&&page.includes('font-size:clamp(19px,1.65vw,23px)'),'tabs have no underline and remain legible, with two equal-scale headlines');

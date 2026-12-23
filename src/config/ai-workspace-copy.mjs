@@ -2,7 +2,7 @@ const make = (title, description, navLabel, lenses, fields) => ({
   title, description, navLabel, lenses: Object.fromEntries(["all","official","repositories","models","papers","discussion"].map((key,i)=>[key,lenses[i]])), ...fields,
 });
 export const AI_WORKSPACE_COPY = {
-  "zh-CN": make("AI 热点雷达", "全网一手AI信息源监控，追踪新发布与重要变化", "AI 内容导航",
+  "zh-CN": make("AI 热点看板", "全网一手AI信息源监控，追踪新发布与重要变化", "AI 内容导航",
     ["全部动态","官方动态","开源项目","模型收录","论文研究","社区讨论"], {
       moreFilters:"更多筛选", moreDisplay:"更多显示选项", readerScope:"仅影响下方阅读", settings:"浏览设置", display:"显示内容", summaries:"摘要", images:"图片", original:"显示原标题", compact:"紧凑阅读",
       resetReader:"恢复阅读设置", upstreamTypes:"上游类型", apply:"应用更新", pending:"新增 {added} · 更新 {updated} · 移除 {removed}",
@@ -18,7 +18,7 @@ export const AI_WORKSPACE_COPY = {
       emptyData:"No content is available. Check source status or refresh later.", unavailable:"No items match. Your filters are preserved.",
       filterHint:"Source filters include linked evidence; navigation uses the primary channel only.", snapshot:"Search current aggregate", fullSummary:"Read full summary", readerLocal:"Reading settings are saved on this device only.",
     }),
-  "zh-TW": make("AI 熱點雷達", "AI聚合看板 一屏看盡全網一手資訊來源", "AI 內容導覽",
+  "zh-TW": make("AI 熱點看板", "AI聚合看板 一屏看盡全網一手資訊來源", "AI 內容導覽",
     ["全部動態","官方動態","開源專案","模型收錄","論文研究","社群討論"], {
       moreFilters:"更多篩選", moreDisplay:"更多顯示選項", readerScope:"僅影響下方閱讀", settings:"瀏覽設定", display:"顯示內容", summaries:"摘要", images:"圖片", original:"顯示原標題", compact:"精簡閱讀",
       resetReader:"恢復閱讀設定", upstreamTypes:"上游類型", apply:"套用更新", pending:"新增 {added} · 更新 {updated} · 移除 {removed}",

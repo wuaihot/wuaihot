@@ -22,7 +22,7 @@ assert.equal(state.source,"failed-feed"); assert.equal(state.category,"unavailab
 assert.deepEqual(buildAiQuery(query),query);
 assert.deepEqual(buildAiQuery(query,{lens:"all",page:1}),{q:"Claude",source:"failed-feed",category:"unavailable-kind",sort:"latest",confirmed:"1",size:"50",extra:"preserved"});
 assert.equal(readAiQuery({lens:"wrong",sort:"hot",page:"-5",size:"999",confirmed:true}).lens,"all");
-assert.deepEqual(readAiQuery({lens:["models","papers"],page:"0",size:"100"}),{lens:"models",category:"all",source:"all",board:"all",time:"24h",sort:"smart",confirmed:false,page:1,size:100});
+assert.deepEqual(readAiQuery({lens:["models","papers"],page:"0",size:"100"}),{lens:"models",category:"all",source:"all",board:"all",time:"all",sort:"smart",confirmed:false,page:1,size:100});
 assert.equal(readAiQuery({page:"NaN",size:"NaN"}).page,1);
 assert.deepEqual(buildAiQuery({}, {source:"all",category:"all",sort:"smart",page:1,size:30}),{});
 assert.equal(readAiQuery({board:'technical'}).board,'technical');
@@ -53,4 +53,12 @@ assert.match(view,/generation===requestGeneration/); assert.match(view,/if\(!isC
 assert.match(view,/await applyAutomaticUpdate\(\(\)=>\{[^}]*result\.value=incoming;/); assert.ok(view.includes("captureReadingAnchor"));
 assert.ok(!view.includes('activeSource.value = "all"'));
 assert.ok(!view.includes("<n-input")); // Search belongs to the shared header.
+// A real 390px page screenshot revealed that the standalone settings button
+// wrapped below two service badges and the labelled refresh button.
+// Keep 44px tap targets, keyboard naming and existing larger viewports intact.
+assert.ok(view.includes('@media(max-width:420px){'));
+assert.ok(view.includes('.ai-header-right .radar-refresh{min-width:44px;min-height:44px;padding:0;justify-content:center}'));
+assert.ok(view.includes('.ai-header-right .radar-refresh span{display:none}'));
+assert.ok(view.includes('class="radar-refresh"') && view.includes(':aria-label="ui.refresh"'));
+assert.ok(view.includes('class="ai-page-settings-trigger"') && view.includes(':aria-label="boardCopy.pageSettings"'));
 console.log("AI_WORKSPACE_OK: board with independent provenance filters, preserved URL filters, optional device preferences, automatic updates with reading anchor, five locales, responsive boundary and request guard");

@@ -1,7 +1,11 @@
 import {
+  AI_QUOTA_RADAR_METADATA,
+  AI_QUOTA_VENDOR_METADATA,
   AI_TOPIC_METADATA,
   CHIGUA_TOPIC_METADATA,
   GAME_DEALS_TOPIC_METADATA,
+  GTA6_RADAR_METADATA,
+  GTA6_SUBROUTE_METADATA,
   WOOL_TOPIC_METADATA,
 } from "@/config/site-metadata.mjs";
 
@@ -206,6 +210,236 @@ const routes = [
     component: () => import("@/views/AiTopic.vue"),
   },
   {
+    path: "/ai-quota-radar",
+    name: "ai-quota-radar",
+    meta: {
+      title: "AI 额度重置雷达",
+      seoTitle: ({ locale }) =>
+        (AI_QUOTA_RADAR_METADATA[locale] || AI_QUOTA_RADAR_METADATA["zh-CN"])
+          .seoTitle,
+      description: ({ locale }) =>
+        (AI_QUOTA_RADAR_METADATA[locale] || AI_QUOTA_RADAR_METADATA["zh-CN"])
+          .seoDescription,
+      keywords: ({ locale }) =>
+        (AI_QUOTA_RADAR_METADATA[locale] || AI_QUOTA_RADAR_METADATA["zh-CN"])
+          .seoKeywords,
+      jsonLd: ({ canonical, title, description }) => ({
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: title,
+        description,
+        url: canonical,
+      }),
+    },
+    component: () => import("@/views/AiQuotaRadar.vue"),
+  },
+  {
+    path: `/${localePattern}/ai-quota-radar`,
+    name: "ai-quota-radar-locale",
+    meta: {
+      title: "AI 额度重置雷达",
+      seoTitle: ({ locale }) =>
+        (AI_QUOTA_RADAR_METADATA[locale] || AI_QUOTA_RADAR_METADATA["zh-CN"])
+          .seoTitle,
+      description: ({ locale }) =>
+        (AI_QUOTA_RADAR_METADATA[locale] || AI_QUOTA_RADAR_METADATA["zh-CN"])
+          .seoDescription,
+      keywords: ({ locale }) =>
+        (AI_QUOTA_RADAR_METADATA[locale] || AI_QUOTA_RADAR_METADATA["zh-CN"])
+          .seoKeywords,
+      jsonLd: ({ canonical, title, description }) => ({
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: title,
+        description,
+        url: canonical,
+      }),
+    },
+    component: () => import("@/views/AiQuotaRadar.vue"),
+  },
+  {
+    path: "/ai-quota-radar/codex",
+    redirect: (to) => ({
+      name: "ai-quota-radar-vendor",
+      params: { vendorSlug: "chatgpt" },
+      query: to.query,
+    }),
+  },
+  {
+    path: `/${localePattern}/ai-quota-radar/codex`,
+    redirect: (to) => ({
+      name: "ai-quota-radar-vendor-locale",
+      params: { lang: to.params.lang, vendorSlug: "chatgpt" },
+      query: to.query,
+    }),
+  },
+  {
+    path: "/ai-quota-radar/:vendorSlug(antigravity|chatgpt|claude|grok)",
+    name: "ai-quota-radar-vendor",
+    meta: {
+      title: "AI 额度重置雷达",
+      seoTitle: ({ locale, route }) => {
+        const meta = AI_QUOTA_VENDOR_METADATA[String(route?.params?.vendorSlug || "")] || {};
+        return (meta[locale] || meta["zh-CN"] || AI_QUOTA_RADAR_METADATA[locale] || AI_QUOTA_RADAR_METADATA["zh-CN"]).seoTitle;
+      },
+      description: ({ locale, route }) => {
+        const meta = AI_QUOTA_VENDOR_METADATA[String(route?.params?.vendorSlug || "")] || {};
+        return (meta[locale] || meta["zh-CN"] || AI_QUOTA_RADAR_METADATA[locale] || AI_QUOTA_RADAR_METADATA["zh-CN"]).seoDescription;
+      },
+      keywords: ({ locale, route }) => {
+        const meta = AI_QUOTA_VENDOR_METADATA[String(route?.params?.vendorSlug || "")] || {};
+        return (meta[locale] || meta["zh-CN"] || AI_QUOTA_RADAR_METADATA[locale] || AI_QUOTA_RADAR_METADATA["zh-CN"]).seoKeywords;
+      },
+      jsonLd: ({ canonical, title, description }) => ({
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: title,
+        description,
+        url: canonical,
+      }),
+    },
+    component: () => import("@/views/AiQuotaRadar.vue"),
+  },
+  {
+    path: `/${localePattern}/ai-quota-radar/:vendorSlug(antigravity|chatgpt|claude|grok)`,
+    name: "ai-quota-radar-vendor-locale",
+    meta: {
+      title: "AI 额度重置雷达",
+      seoTitle: ({ locale, route }) => {
+        const meta = AI_QUOTA_VENDOR_METADATA[String(route?.params?.vendorSlug || "")] || {};
+        return (meta[locale] || meta["zh-CN"] || AI_QUOTA_RADAR_METADATA[locale] || AI_QUOTA_RADAR_METADATA["zh-CN"]).seoTitle;
+      },
+      description: ({ locale, route }) => {
+        const meta = AI_QUOTA_VENDOR_METADATA[String(route?.params?.vendorSlug || "")] || {};
+        return (meta[locale] || meta["zh-CN"] || AI_QUOTA_RADAR_METADATA[locale] || AI_QUOTA_RADAR_METADATA["zh-CN"]).seoDescription;
+      },
+      keywords: ({ locale, route }) => {
+        const meta = AI_QUOTA_VENDOR_METADATA[String(route?.params?.vendorSlug || "")] || {};
+        return (meta[locale] || meta["zh-CN"] || AI_QUOTA_RADAR_METADATA[locale] || AI_QUOTA_RADAR_METADATA["zh-CN"]).seoKeywords;
+      },
+      jsonLd: ({ canonical, title, description }) => ({
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: title,
+        description,
+        url: canonical,
+      }),
+    },
+    component: () => import("@/views/AiQuotaRadar.vue"),
+  },
+  {
+    path: "/gta6",
+    name: "gta6-radar",
+    meta: {
+      title: "GTA 6 专题",
+      seoTitle: ({ locale }) =>
+        (GTA6_RADAR_METADATA[locale] || GTA6_RADAR_METADATA["zh-CN"]).seoTitle,
+      description: ({ locale }) =>
+        (GTA6_RADAR_METADATA[locale] || GTA6_RADAR_METADATA["zh-CN"]).seoDescription,
+      keywords: ({ locale }) =>
+        (GTA6_RADAR_METADATA[locale] || GTA6_RADAR_METADATA["zh-CN"]).seoKeywords,
+      jsonLd: ({ canonical, title, description }) => ({
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: title,
+        description,
+        url: canonical,
+      }),
+    },
+    component: () => import("@/views/Gta6Radar.vue"),
+  },
+  {
+    path: `/${localePattern}/gta6`,
+    name: "gta6-radar-locale",
+    meta: {
+      title: "GTA 6 专题",
+      seoTitle: ({ locale }) =>
+        (GTA6_RADAR_METADATA[locale] || GTA6_RADAR_METADATA["zh-CN"]).seoTitle,
+      description: ({ locale }) =>
+        (GTA6_RADAR_METADATA[locale] || GTA6_RADAR_METADATA["zh-CN"]).seoDescription,
+      keywords: ({ locale }) =>
+        (GTA6_RADAR_METADATA[locale] || GTA6_RADAR_METADATA["zh-CN"]).seoKeywords,
+      jsonLd: ({ canonical, title, description }) => ({
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: title,
+        description,
+        url: canonical,
+      }),
+    },
+    component: () => import("@/views/Gta6Radar.vue"),
+  },
+  {
+    path: "/gta-6",
+    redirect: (to) => ({ path: "/gta6", query: to.query }),
+  },
+  {
+    path: `/${localePattern}/gta-6`,
+    redirect: (to) => ({ path: `/${to.params.lang}/gta6`, query: to.query }),
+  },
+  {
+    path: "/topic/gta6",
+    redirect: (to) => ({ path: "/gta6", query: to.query }),
+  },
+  {
+    path: `/${localePattern}/topic/gta6`,
+    redirect: (to) => ({ path: `/${to.params.lang}/gta6`, query: to.query }),
+  },
+  {
+    path: "/gta6/:sectionSlug(pc-port|fps-unlock|topics|guides|directory)",
+    name: "gta6-radar-section",
+    meta: {
+      title: "GTA 6 专题",
+      seoTitle: ({ locale, route }) => {
+        const meta = GTA6_SUBROUTE_METADATA[String(route?.params?.sectionSlug || "")] || {};
+        return (meta[locale] || meta["zh-CN"] || GTA6_RADAR_METADATA[locale] || GTA6_RADAR_METADATA["zh-CN"]).seoTitle;
+      },
+      description: ({ locale, route }) => {
+        const meta = GTA6_SUBROUTE_METADATA[String(route?.params?.sectionSlug || "")] || {};
+        return (meta[locale] || meta["zh-CN"] || GTA6_RADAR_METADATA[locale] || GTA6_RADAR_METADATA["zh-CN"]).seoDescription;
+      },
+      keywords: ({ locale, route }) => {
+        const meta = GTA6_SUBROUTE_METADATA[String(route?.params?.sectionSlug || "")] || {};
+        return (meta[locale] || meta["zh-CN"] || GTA6_RADAR_METADATA[locale] || GTA6_RADAR_METADATA["zh-CN"]).seoKeywords;
+      },
+      jsonLd: ({ canonical, title, description }) => ({
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: title,
+        description,
+        url: canonical,
+      }),
+    },
+    component: () => import("@/views/Gta6Radar.vue"),
+  },
+  {
+    path: `/${localePattern}/gta6/:sectionSlug(pc-port|fps-unlock|topics|guides|directory)`,
+    name: "gta6-radar-section-locale",
+    meta: {
+      title: "GTA 6 专题",
+      seoTitle: ({ locale, route }) => {
+        const meta = GTA6_SUBROUTE_METADATA[String(route?.params?.sectionSlug || "")] || {};
+        return (meta[locale] || meta["zh-CN"] || GTA6_RADAR_METADATA[locale] || GTA6_RADAR_METADATA["zh-CN"]).seoTitle;
+      },
+      description: ({ locale, route }) => {
+        const meta = GTA6_SUBROUTE_METADATA[String(route?.params?.sectionSlug || "")] || {};
+        return (meta[locale] || meta["zh-CN"] || GTA6_RADAR_METADATA[locale] || GTA6_RADAR_METADATA["zh-CN"]).seoDescription;
+      },
+      keywords: ({ locale, route }) => {
+        const meta = GTA6_SUBROUTE_METADATA[String(route?.params?.sectionSlug || "")] || {};
+        return (meta[locale] || meta["zh-CN"] || GTA6_RADAR_METADATA[locale] || GTA6_RADAR_METADATA["zh-CN"]).seoKeywords;
+      },
+      jsonLd: ({ canonical, title, description }) => ({
+        "@context": "https://schema.org",
+        "@type": "CollectionPage",
+        name: title,
+        description,
+        url: canonical,
+      }),
+    },
+    component: () => import("@/views/Gta6Radar.vue"),
+  },
+  {
     path: "/topic/wool",
     name: "wool-topic",
     meta: {
@@ -390,6 +624,26 @@ const routes = [
     component: () => import("@/views/Analytics.vue"),
   },
   {
+    path: "/about",
+    name: "about",
+    meta: {
+      title: "产品介绍",
+      seoTitle: "wuaihot · 吾爱热榜开源产品介绍",
+      robots: "index,follow",
+    },
+    component: () => import("@/views/About.vue"),
+  },
+  {
+    path: `/${localePattern}/about`,
+    name: "about-locale",
+    meta: {
+      title: "产品介绍",
+      seoTitle: "wuaihot · 吾爱热榜开源产品介绍",
+      robots: "index,follow",
+    },
+    component: () => import("@/views/About.vue"),
+  },
+  {
     path: "/privacy",
     name: "privacy",
     meta: {
@@ -419,6 +673,29 @@ const routes = [
       robots: "noindex,nofollow",
     },
     component: () => import("@/views/Test.vue"),
+  },
+  // 全站检索与发现页
+  {
+    path: "/search",
+    name: "search",
+    meta: {
+      title: "搜索",
+      seoTitle: "全站热榜与历史检索 - 今日热榜",
+      seoKey: "search",
+      robots: "noindex,nofollow",
+    },
+    component: () => import("@/views/Search.vue"),
+  },
+  {
+    path: `/${localePattern}/search`,
+    name: "search-locale",
+    meta: {
+      title: "Search",
+      seoTitle: "Global & Historical Search - wuaihot",
+      seoKey: "search",
+      robots: "noindex,nofollow",
+    },
+    component: () => import("@/views/Search.vue"),
   },
   {
     path: `/${localePattern}/test`,

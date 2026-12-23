@@ -12,10 +12,10 @@
   </div>
 </template>
 <script setup>
-import {getSourceLogoFallback} from '@/utils/sourceLogos';
+import {applySourceLogoFallbackOnce} from '@/utils/sourceLogos';
 defineProps({copy:{type:Object,required:true},sources:{type:Array,default:()=>[]},excluded:{type:Array,default:()=>[]},refined:Boolean,rankings:{type:Array,default:()=>[]}});
 defineEmits(['exclude-source','restore-sources','reset-order','update:refined']);
-const onLogoError=event=>{event.target.src=getSourceLogoFallback();};
+const onLogoError=event=>{applySourceLogoFallbackOnce(event);};
 </script>
 <style scoped>
 .ai-page-options{display:grid;gap:12px;font-size:12px;color:var(--ai-secondary);min-width:0}.ai-page-quick{display:flex;align-items:center;justify-content:space-between;gap:12px}

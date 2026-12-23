@@ -1,11 +1,11 @@
 {
   "schema": "wuaihot-public-release/v1",
   "project": "wuaihot",
-  "version": "1.6.3",
-  "releaseTag": "v1.6.3",
+  "version": "1.7.0",
+  "releaseTag": "v1.7.0",
   "publicRepository": "https://github.com/wuaihot/wuaihot",
-  "exportedAt": "2026-10-14T00:51:04.772Z",
+  "exportedAt": "2026-12-23T08:07:33.262Z",
   "policyVersion": 1,
-  "fileCount": 629,
-  "treeSha256": "26463c84e13e561b6e32fa91a0306b11d02d85aae9d1989d81f93df22e5dd3c7"
+  "fileCount": 790,
+  "treeSha256": "73146e10f9c48a8457b30b24c1d7fc1d04e9f5fbf3104346393385a5cdafc08d"
 }

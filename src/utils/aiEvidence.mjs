@@ -46,11 +46,11 @@ const OFFICIAL_CHANNELS = new Set(["minimax-blog", "kimi-blog", "qwen-blog", "qw
 const NEWS_CHANNELS = new Set(["qbitai-ai", "sina-ai", "36kr-ai", "geekpark-ai", "ithome-ai"]);
 export const AI_DISCUSSION_CHANNELS = Object.freeze(['tieba','hackernews-ai','hackernews','reddit-localllama','reddit-artificial','reddit-machinelearning','linuxdo','v2ex','nodeseek','52pojie','zhihu','lobsters','hatena-hot','stackoverflow','csdn','juejin','devto']);
 export function aiSourceRole(source) {
-  if (OFFICIAL_CHANNELS.has(source) || ['openai-devs-x','openai-x','anthropic-x'].includes(source) || /^ai-vendor-(qwen|deepseek|kimi|glm|minimax|mistral|google|nvidia)$/.test(source)) return "official";
+  if (OFFICIAL_CHANNELS.has(source) || ['openai-devs-x','openai-x','anthropic-x','antigravity-x','claudeai-x','claude-devs-x','antigravity-blog','xai-grok-x','xai-grokbot-x','xai-spacexsi-x','minimax-x','kimi-x','qwen-x','deepseek-x'].includes(source) || /^ai-vendor-(qwen|deepseek|kimi|glm|minimax|mistral|google|nvidia|xai)$/.test(source)) return "official";
   if (NEWS_CHANNELS.has(source)) return "news";
-  if (["huggingface-blog", "ai-author-thsottiaux", "openai-x", "anthropic-x", "simon-blog", "lilian-blog", "chip-blog", "simon-bluesky", "eugene-bluesky"].includes(source)) return "author";
+  if (["huggingface-blog", "ai-author-thsottiaux", "google-author-mohansolo", "claude-author-bcherny", "claude-author-trq212", "xai-elonmusk-x", "openai-x", "anthropic-x", "simon-blog", "lilian-blog", "chip-blog", "simon-bluesky", "eugene-bluesky"].includes(source)) return "author";
   if (["hf-models", "hf-papers", "paperswithcode", "producthunt-ai", "weibo"].includes(source)) return "index";
-  if (AI_DISCUSSION_CHANNELS.includes(source)) return "discussion";
+  if (AI_DISCUSSION_CHANNELS.includes(source) || source === "ai-quota-community") return "discussion";
   if (source === "github-ai-trending") return "repository";
   return "unknown";
 }

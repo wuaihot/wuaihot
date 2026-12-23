@@ -1,4 +1,5 @@
 import {parse} from 'acorn';
+import {tiboDayResetNumber} from '../../src/utils/aiSocialSeries.js';
 
 export const isThinSocialAnnouncement=text=>/^(?:Today[,\s]*)?(?:we are|we're)\s+announcing\s+(?:ChatGPT|Claude)[.!]?\s*(?:It is here:)?\s*(?:https?:\/\/\S+)?$/i.test(String(text).replace(/\s+/g,' ').trim());
 
@@ -29,10 +30,36 @@ export function publicProfilePosts(html,account,now=Date.now(),originalId='') {
     }
     return undefined;
   }
+  // X public SSR may serialize its GraphQL timeline as a JSON string inside
+  // a Relay $R[...] assignment rather than as individual Tweet assignments.
+  // Parse the literal bytes only: never evaluate website JavaScript, never
+  // turn quoted tweets into independent feed entries, and bound traversal.
+  function streamedTimeline(value,depth=0) {
+    if(!value||typeof value!=='object'||depth>45||--budget<0)return;
+    if(value.__isTimelineTimelineItemContent==='TimelineTweet') {
+      const tweet=value.tweet_results?.result;
+      if(['Tweet','TweetTombstone','TweetUnavailable'].includes(tweet?.__isTweetResult))
+        tweets.push(tweet);
+      return;
+    }
+    if(Array.isArray(value)) {
+      for(const child of value)streamedTimeline(child,depth+1);
+    } else {
+      for(const [key,child] of Object.entries(value))
+        if(!['__proto__','constructor','prototype'].includes(key))streamedTimeline(child,depth+1);
+    }
+  }
   function walk(n,depth=0) {
     if(!n||typeof n!=='object'||depth>100||--budget<0)return;
     for(const [k,v] of Object.entries(n))if(!['start','end'].includes(k)) {
       if(Array.isArray(v))v.forEach(c=>walk(c,depth+1));else if(v&&typeof v==='object')walk(v,depth+1);
+    }
+    if(n.type==='Property'&&(n.key?.name??n.key?.value)==='value'
+      &&n.value?.type==='Literal'&&typeof n.value.value==='string'
+      &&n.value.value.length<1000000&&n.value.value.includes('TimelineTimelineItem')) {
+      let snapshot;
+      try{snapshot=JSON.parse(n.value.value);}catch{throw Error('profile_stream_json_invalid');}
+      streamedTimeline(snapshot);
     }
     if(n.type==='AssignmentExpression'&&n.left?.object?.name==='$R') {
       const value=literal(n); if(['Tweet','TweetTombstone','TweetUnavailable'].includes(value?.__isTweetResult))tweets.push(value);
@@ -70,7 +97,7 @@ export async function expandResetAnnouncementThreads(posts,account,readPage,now=
   if(account?.username?.toLowerCase()!=='thsottiaux')
     return {posts,checked:0,failures:0};
   const seeds=posts.filter(item=>
-    /^Day\s+\d{1,3}\s*[/:-]\s*Reset\b/i.test(String(item.originalDesc||''))
+    tiboDayResetNumber(item.originalDesc)>0
     && now-Date.parse(item.publishedAt)<=48*3600000
   ).slice(0,2);
   const all=[...posts];let failures=0;

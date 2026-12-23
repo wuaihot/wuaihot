@@ -69,7 +69,7 @@ assert.equal(expired.feeds[0].status,'failed');assert.equal(expired.data.length,
 const queryFetch=async()=>({ok:true,headers:{get:()=>null},text:async()=>html});
 let status=0,payload=null;const res={setHeader(){},status(n){status=n;return this},json(x){payload=x;return this}};
 await handleAiIntelligence({req:{method:'GET',query:{days:'14'}},res,pathValue:'ai-qwen-official',fetchImpl:queryFetch});
-assert.equal(status,200);assert.equal(payload.data.length,3);assert.equal(payload.source,'qwen-model-updates');
+assert.equal(status,200);assert.equal(payload.data.length,qwenOfficialItems(rows,{now:Date.now(),days:14}).length,'live API must respect the current rolling 14-day window, not the frozen fixture clock');assert.equal(payload.source,'qwen-model-updates');
 const invalid={...res,status(n){status=n;return this},json(x){payload=x;return this}};
 await handleAiIntelligence({req:{method:'GET',query:{days:'10000'}},res:invalid,pathValue:'ai-qwen-official',fetchImpl:queryFetch});
 assert.equal(status,400);

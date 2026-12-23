@@ -9,6 +9,17 @@
             :fallback-src="getSourceLogoFallback()"
           />
           <n-text class="directory-source-card__name">{{ sourceLabel }}</n-text>
+          <span
+            class="card-drag-handle"
+            role="button"
+            tabindex="0"
+            :aria-label="copy.dragSort"
+            :title="copy.dragSort"
+            @click.stop.prevent
+            @keydown.stop.prevent
+          >
+            <n-icon :component="Drag" />
+          </span>
         </div>
         <span class="directory-source-card__badge">{{ copy.badge }}</span>
       </div>
@@ -46,16 +57,6 @@
         >
           {{ copy.openOfficial }} ↗
         </n-button>
-        <span
-          class="card-drag-handle"
-          role="button"
-          tabindex="0"
-          :aria-label="copy.dragSort"
-          @click.stop.prevent
-          @keydown.stop.prevent
-        >
-          <n-icon :component="Drag" />
-        </span>
       </div>
     </template>
   </n-card>
@@ -153,6 +154,7 @@ const copy = computed(() => COPY[locale.value] || COPY["zh-CN"]);
 
 <style lang="scss" scoped>
 .directory-source-card {
+  position: relative;
   height: 100%;
   border-radius: 12px;
 
@@ -164,6 +166,7 @@ const copy = computed(() => COPY[locale.value] || COPY["zh-CN"]);
   }
 
   &__header {
+    position: relative;
     justify-content: space-between;
     gap: 12px;
     min-width: 0;
@@ -171,6 +174,7 @@ const copy = computed(() => COPY[locale.value] || COPY["zh-CN"]);
   }
 
   &__identity {
+    position: relative;
     flex: 1 1 auto;
     min-width: 0;
   }
@@ -248,7 +252,7 @@ const copy = computed(() => COPY[locale.value] || COPY["zh-CN"]);
   }
 
   &__footer {
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 10px;
     min-height: 24px;
   }
@@ -257,20 +261,62 @@ const copy = computed(() => COPY[locale.value] || COPY["zh-CN"]);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 34px;
+    flex: 0 0 auto;
+    width: 22px;
     height: 22px;
-    border-radius: 999px;
-    color: var(--n-text-color-2);
-    background: rgba(127, 127, 127, 0.14);
+    border-radius: 6px;
+    color: var(--n-text-color-3, var(--n-text-color-2));
+    background: rgba(127, 127, 127, 0.12);
     cursor: grab;
+    touch-action: none;
+    transition: opacity 0.16s ease, color 0.16s ease, background-color 0.16s ease;
 
     &:hover {
       color: var(--n-text-color);
-      background: rgba(127, 127, 127, 0.2);
+      background: rgba(127, 127, 127, 0.22);
     }
 
     &:active {
       cursor: grabbing;
+    }
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .card-drag-handle {
+      width: 0;
+      max-width: 0;
+      height: 22px;
+      margin-left: 0;
+      overflow: hidden;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-4px);
+      transition:
+        max-width 0.16s ease,
+        width 0.16s ease,
+        margin-left 0.16s ease,
+        opacity 0.16s ease,
+        transform 0.16s ease,
+        color 0.16s ease,
+        background-color 0.16s ease;
+    }
+
+    &:hover .card-drag-handle,
+    &:focus-within .card-drag-handle,
+    .card-drag-handle:focus-visible {
+      width: 20px;
+      max-width: 20px;
+      margin-left: 6px;
+      opacity: 0.78;
+      pointer-events: auto;
+      transform: translateX(0);
+    }
+  }
+
+  @media (hover: none), (pointer: coarse), (max-width: 768px) {
+    .card-drag-handle {
+      width: 20px;
+      margin-left: 6px;
     }
   }
 }

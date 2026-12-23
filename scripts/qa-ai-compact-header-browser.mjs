@@ -18,25 +18,61 @@ try{
   assert.ok(tab,'test browser started');
   ws=new WebSocket(tab.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});
-  ws.addEventListener('message',event=>{const msg=JSON.parse(event.data),item=pending.get(msg.id);if(!item)return;pending.delete(msg.id);msg.error?item.reject(Error(msg.error.message)):item.resolve(msg.result);});
+  const networkIssues=[],requestUrls=new Map();
+  ws.addEventListener('message',event=>{
+    const msg=JSON.parse(event.data),params=msg.params||{};
+    if(msg.method==='Network.requestWillBeSent'&&params.requestId)
+      requestUrls.set(params.requestId,String(params.request?.url||'').split('?')[0].slice(0,160));
+    if(msg.method==='Network.loadingFailed'&&!params.canceled)
+      networkIssues.push({type:params.type||'unknown',error:params.errorText||'failed',
+        resource:requestUrls.get(params.requestId)||'unknown'});
+    if(msg.method==='Network.responseReceived'&&params.response?.status>=400&&
+      ['Document','Script','Fetch','XHR'].includes(params.type))
+      networkIssues.push({type:params.type,status:params.response.status,
+        resource:String(params.response.url||'').split('?')[0].slice(0,130)});
+    if(msg.method==='Runtime.exceptionThrown')
+      networkIssues.push({type:'runtime',error:String(params.exceptionDetails?.text||'exception').slice(0,150)});
+    if(networkIssues.length>30)networkIssues.shift();
+    const item=pending.get(msg.id);if(!item)return;
+    pending.delete(msg.id);msg.error?item.reject(Error(msg.error.message)):item.resolve(msg.result);
+  });
   const send=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
   const evaluate=async expression=>{const result=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(result.exceptionDetails)throw Error(result.exceptionDetails.text);return result.result.value;};
-  await send('Page.enable');await send('Runtime.enable');
+  await send('Page.enable');await send('Runtime.enable');await send('Network.enable');
   const results=[];
   const cases=[{mode:'models',cls:'is-model-workspace',cards:'.model-board-card'},{mode:'intelligence',cls:'is-intelligence-workspace',cards:'.ai-board-lane'}];
-  for(const width of [1440,1024,390]){
-    await send('Emulation.setDeviceMetricsOverride',{width,height:width===390?844:900,deviceScaleFactor:1,mobile:width===390});
-    await send('Emulation.setTouchEmulationEnabled',{enabled:width===390,maxTouchPoints:1});
+  // Test iPad mini CSS widths separately; Chrome emulation is not Safari BFCache acceptance.
+  for(const viewport of [
+    {width:1440,height:900,mobile:false},
+    {width:1024,height:900,mobile:false},
+    {width:810,height:1080,mobile:true},
+    {width:768,height:1024,mobile:true},
+    {width:744,height:1133,mobile:true},
+    {width:390,height:844,mobile:true},
+  ]){
+    const {width,height,mobile}=viewport;
+    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile});
+    await send('Emulation.setTouchEmulationEnabled',{enabled:mobile,maxTouchPoints:1});
     for(const test of cases){
       const route=origin+prefix+'/topic/ai'+(test.mode==='models'?'?panel=models':'');
+      networkIssues.length=0;requestUrls.clear();
       await send('Page.navigate',{url:route});
       let ready=false;
-      for(let i=0;i<100;i++){
+      // Bounded 30-second cold public hydration budget; never waive failed assertions.
+      for(let i=0;i<200;i++){
         ready=await evaluate(`document.querySelector('.topic-overview.${test.cls}')!==null && document.querySelectorAll('${test.cards}').length===4`);
         if(ready)break;
         await sleep(150);
       }
-      assert.ok(ready,test.mode+' '+width+': four lanes available');
+      if(!ready){
+        const diagnostic=await evaluate(`(()=>({
+          url:location.href,title:document.title,ready:document.readyState,
+          viewport:innerWidth,root:!!document.querySelector('.topic-overview'),
+          cards:document.querySelectorAll('${test.cards}').length,
+          body:document.body?.innerText?.slice(0,250)
+        }))()`);
+        assert.fail(test.mode+' '+width+': four lanes unavailable '+JSON.stringify({diagnostic,networkIssues:networkIssues.slice(-8)}));
+      }
       const state=await evaluate(`(()=>{
         const root=document.querySelector('.topic-overview.${test.cls}');
         const header=root.querySelector('.ai-header'),nav=root.querySelector('.ai-panel-switch'),brand=root.querySelector('.ai-brand'),title=root.querySelector('h1'),reader=document.querySelector('.topic-reader');

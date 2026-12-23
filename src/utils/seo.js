@@ -383,12 +383,12 @@ const CATEGORY_SEO_MAP = {
     keywords: ["中文AI资讯", "量子位", "新浪AI", "国内AI新闻", "大模型新闻", "AI产业", "AI热点"],
   },
   AI: {
-    title: "AI 聚合看板",
-    titleTail: "模型排行榜、官方动态与AI产品资讯多平台榜单",
+    title: "AI 新闻看板",
+    titleTail: "AI最新资讯、大模型动态与开发工具热点聚合",
     description:
-      "AI 聚合看板汇集 OpenRouter、Artificial Analysis、Arena AI、OpenAI、Anthropic、Hugging Face、Product Hunt、Hacker News、量子位与新浪 AI 等多平台榜单，集中浏览模型评测、产品生态、官方动态与研究社区。",
+      "AI 新闻看板汇集 OpenAI、Anthropic、DeepSeek 等官方动态，追踪大模型发布、AI行业新闻、开发工具与热门开源项目，并提供模型排行榜、研究进展及多平台讨论原文入口。",
     keywords: [
-      "AI聚合看板",
+      "AI新闻看板",
       "AI热榜",
       "AI排行榜",
       "大模型排行榜",
@@ -1493,6 +1493,8 @@ const SYSTEM_ROUTE_SEO_KEY_MAP = {
   "setting-locale": "setting",
   analytics: "analytics",
   "analytics-locale": "analytics",
+  about: "about",
+  "about-locale": "about",
   privacy: "privacy",
   "privacy-locale": "privacy",
   test: "test",

@@ -34,13 +34,43 @@ export function officialMatchLabel(match, chinese = true) {
   return code === 'Finals' ? (chinese ? '决赛' : 'Final') : code;
 }
 
+// Display confirmed quarterfinals in kickoff order *within each semifinal feeder pair*.
+// Riot's structural Q1/Q2 identifiers can differ from chronological order: do not
+// rewrite those identifiers or their next.structuralId/slot advancement links.
+// Missing/ambiguous timestamps or feeder identities preserve the source order.
+function chronologicalQuarterfinalPairs(matches) {
+  const ordered = [...matches];
+  for (let i = 0; i + 1 < ordered.length; i += 2) {
+    const first = ordered[i], second = ordered[i + 1];
+    const firstTime = officialStartTime(first.startTime);
+    const secondTime = officialStartTime(second.startTime);
+    const firstNext = first.next, secondNext = second.next;
+    if (!firstTime || !secondTime || !firstNext?.structuralId ||
+        firstNext.structuralId !== secondNext?.structuralId ||
+        ![1, 2].includes(firstNext.slot) || ![1, 2].includes(secondNext.slot) ||
+        firstNext.slot === secondNext.slot) continue;
+    if (firstTime > secondTime) [ordered[i], ordered[i + 1]] = [second, first];
+  }
+  return ordered;
+}
+
 // Geometry is shared with the CSS row grid; card height must remain below two rows.
 export function officialPlayoffLayout(matches = []) {
-  const rounds = [/^Q[1-4]$/, /^SF[12]$/, /^Finals$/].map((pattern, column) => ({
-    column,
-    matches: matches.filter(m => pattern.test(m.description)).sort((a, b) => a.description.localeCompare(b.description, 'en', {numeric: true}))
-      .map((match, index) => ({match, start: index * 2 ** (column + 1) + 1, span: 2 ** (column + 1), y: (index * 2 ** (column + 1) + 2 ** column) * OFFICIAL_PLAYOFF_ROW})),
-  }));
+  const rounds = [/^Q[1-4]$/, /^SF[12]$/, /^Finals$/].map((pattern, column) => {
+    const official = matches.filter(m => pattern.test(m.description))
+      .sort((a, b) => a.description.localeCompare(b.description, 'en', {numeric: true}));
+    const ordered = column === 0 ? chronologicalQuarterfinalPairs(official) : official;
+    return {
+      column,
+      matches: ordered.map((match, index) => ({
+        match,
+        displayOrdinal: column === 0 ? index + 1 : null,
+        start: index * 2 ** (column + 1) + 1,
+        span: 2 ** (column + 1),
+        y: (index * 2 ** (column + 1) + 2 ** column) * OFFICIAL_PLAYOFF_ROW,
+      })),
+    };
+  });
   const nodes = rounds.flatMap(r => r.matches.map(node => ({...node, column:r.column})));
   const edges = nodes.flatMap(from => {
     const to = nodes.find(n => n.match.structuralId && n.match.structuralId === from.match.next?.structuralId);
@@ -50,6 +80,17 @@ export function officialPlayoffLayout(matches = []) {
       path:`M ${x} ${from.y} H ${x + 20} V ${to.y} H ${x + 40}`}];
   });
   return {rounds, edges, rowHeight:OFFICIAL_PLAYOFF_ROW,height:OFFICIAL_PLAYOFF_ROW*8};
+}
+
+// UI sequence labels follow the displayed fixture order, not Riot's internal
+// Q1/Q2 bracket slot identifiers. Downstream links still use structuralId.
+export function officialPlayoffDisplayLabel(match, layout, chinese = true) {
+  if (!match?.structuralId) return officialMatchLabel(match, chinese);
+  const node = layout?.rounds?.[0]?.matches?.find(
+    entry => entry.match.structuralId === match.structuralId,
+  );
+  return officialMatchLabel(node?.displayOrdinal
+    ? {...match, description: `Q${node.displayOrdinal}`} : match, chinese);
 }
 
 export function officialTeamPath(matches, code) {

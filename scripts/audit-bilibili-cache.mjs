@@ -5,7 +5,9 @@ import {
   BILIBILI_STALE_TTL_MS,
   BILIBILI_CDN_FRESH_SECONDS,
   BILIBILI_CDN_STALE_SECONDS,
+  readBilibiliDiskEntry,
   resolveBilibiliCacheEntry,
+  writeBilibiliDiskEntry,
 } from "../api/_bilibili-cache.js";
 
 const now = 10_000_000;
@@ -41,4 +43,16 @@ assert.match(route, /bypass-stale-fallback/);
 assert.match(route, /res\.setHeader\("cache-control", "no-store"\)/);
 assert.match(route, /cache\.set\(type, \{ cachedAt: Date\.now\(\), value: response \}\)/);
 assert.match(route, /response has no usable items/);
-console.log("[bilibili-cache] route bypass, stale fallback and cache refresh contract verified");
+assert.match(route, /__dailyhotBilibiliInFlight/);
+assert.match(route, /BILIBILI_DIRECT_FETCH_TIMEOUT_MS/);
+assert.match(route, /BILIBILI_STALE_REFRESH_RACE_MS/);
+assert.match(route, /fetchBilibiliBackupRanking/);
+assert.match(route, /fetchBilibiliInternalProxy/);
+assert.match(route, /resolveBilibiliMainlandIps/);
+assert.match(route, /fetchJsonWithPinnedIp/);
+assert.match(route, /fetchBilibiliRawJson/);
+writeBilibiliDiskEntry("audit-tmp", { cachedAt: now, value });
+assert.deepEqual(readBilibiliDiskEntry("audit-tmp")?.value?.data, value.data);
+const nodeServer = fs.readFileSync(new URL("../server/node-server.mjs", import.meta.url), "utf8");
+assert.match(nodeServer, /"\/api\/bilibili\?type=all"/);
+console.log("[bilibili-cache] route bypass, stale fallback, single-flight, and prewarm contract verified");

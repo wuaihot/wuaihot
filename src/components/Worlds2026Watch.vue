@@ -68,8 +68,12 @@ const messages = {
 const channels = {
   'zh-CN': [
     { key: 'bili', label: '哔哩哔哩', url: 'https://live.bilibili.com/6', hint: '英雄联盟赛事直播频道' },
-    { key: 'huya', label: '虎牙直播', url: 'https://www.huya.com/lpl', hint: '英雄联盟赛事官方频道' },
-    { key: 'bili-match', label: 'B站赛事中心', url: 'https://www.bilibili.com/match/game?gid=2', hint: '赛事资料、回放与赛程' },
+    { key: 'huya', label: '虎牙直播', url: 'https://www.huya.com/lpl', hint: 'S16赛事官方直播频道' },
+    { key: 'huya-replays', label: '虎牙赛事回放', url: 'https://www.huya.com/video/u/1346609715', hint: '赛事账号视频主页 · 按场次找回放' },
+    // gid=2 is the generic LoL hub and currently includes other tournaments.
+    // The official S16 viewing guide is a verified, event-specific link;
+    // individual VODs stay gated by Riot+LPL+broadcaster IDs in the bracket.
+    { key: 'bili-worlds-guide', label: 'B站世界赛指南', url: 'https://www.bilibili.com/opus/1255739409650679809', hint: '2026全球总决赛官方日期、赛制与观赛说明 · 非逐场回放' },
     { key: 'tencent-video', label: '腾讯视频', url: 'https://v.qq.com/', hint: '官方授权渠道 · 站内搜索世界赛' },
     { key: 'tencent-sports', label: '腾讯体育', url: 'https://sports.qq.com/', hint: '官方授权渠道 · 站内搜索世界赛' },
     { key: 'weibo', label: '新浪微博', url: 'https://weibo.com/', hint: '官方授权渠道 · 站内搜索赛事' },
@@ -93,7 +97,7 @@ const channels = {
   ],
 };
 const channelIcons = Object.freeze({
-  bili:'/logo/bilibili.png','bili-match':'/logo/bilibili.png',huya:'/logo/platforms/huya-video-rankings.png',
+  bili:'/logo/bilibili.png','bili-worlds-guide':'/logo/bilibili.png',huya:'/logo/platforms/huya-video-rankings.png','huya-replays':'/logo/platforms/huya-video-rankings.png',
   'tencent-video':'/logo/platforms/tencent.png','tencent-sports':'/logo/platforms/tencent.png',
   weibo:'/logo/weibo.png',wechat:'/logo/watch/wechat.svg',
   youtube:'/logo/watch/youtube.svg','youtube-tw':'/logo/watch/youtube.svg',lck:'/logo/watch/youtube.svg',
@@ -106,14 +110,14 @@ const featured = computed(() => platformList.value.slice(0, 2));
 const secondary = computed(() => platformList.value.slice(2));
 </script>
 <style scoped>
-.worlds-watch-menu { position:relative; flex:0 0 auto; margin-left:auto; z-index:20; font:inherit; color:inherit; }
+.worlds-watch-menu { position:relative; flex:0 0 auto; margin-left:0; z-index:20; font:inherit; color:inherit; }
 .worlds-watch-menu>.ww-trigger { font-family:inherit; display:inline-flex; align-items:center; justify-content:center; gap:9px; min-height:38px; padding:0 14px; border:1px solid #bda06480; border-radius:8px; color:#fff5d6; background:#99804430; font-size:12px; font-weight:750; cursor:pointer; list-style:none; white-space:nowrap; }
 
 .worlds-watch-menu>.ww-trigger:hover,.worlds-watch-menu>.ww-trigger[aria-expanded="true"] { border-color:#c9a96d; background:#99804455; }
 .worlds-watch-menu button:focus-visible,.ww-panel a:focus-visible { outline:2px solid #d4b36e; outline-offset:3px; }
 .ww-live-dot { width:7px; height:7px; flex:none; border-radius:50%; background:#d4b36e; }
 .ww-chevron { width:12px; height:12px; flex:none; }
-.ww-panel { display:grid; position:absolute; right:0; top:100%; z-index:50; width:min(358px,calc(100vw - 40px)); max-height:min(550px,75vh); overflow-y:auto; box-sizing:border-box; padding:14px; border:1px solid #bda06480; border-radius:12px; background:#101b28; color:#edf2f5;  }
+.ww-panel { display:grid; position:absolute; left:0; right:auto; top:100%; z-index:50; width:min(358px,calc(100vw - 40px)); max-height:min(550px,75vh); overflow-y:auto; box-sizing:border-box; padding:14px; border:1px solid #bda06480; border-radius:12px; background:#101b28; color:#edf2f5;  }
 .worlds-watch-menu>.ww-panel { gap:12px; }
 .ww-heading { display:grid; gap:5px; }
 .ww-heading strong { font-size:13px; }

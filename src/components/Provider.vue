@@ -11,7 +11,7 @@
     <n-loading-bar-provider>
       <n-dialog-provider>
         <n-notification-provider>
-          <n-message-provider :max="1">
+          <n-message-provider :max="1" :container-style="messageContainerStyle">
             <slot></slot>
             <NaiveProviderContent />
           </n-message-provider>
@@ -45,6 +45,7 @@ import { mainStore } from "@/store";
 import { setDocumentLanguage } from "@/utils/locale";
 
 const store = mainStore();
+const messageContainerStyle = { top: "calc(var(--site-header-height, 104px) + 12px)" };
 const osThemeRef = useOsTheme();
 const { locale } = useI18n({ useScope: "global" });
 

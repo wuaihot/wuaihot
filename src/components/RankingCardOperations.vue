@@ -12,7 +12,10 @@
       <button
         type="button"
         class="ranking-card-operations__trigger no-card-drag"
-        :class="{ 'is-active': splitVariantsNormalized.length }"
+        :class="{
+          'is-active': splitVariantsNormalized.length || Boolean(activePeriodLabel),
+          'is-open': menuOpen,
+        }"
         :title="triggerTitle"
         :aria-label="triggerTitle"
         aria-haspopup="menu"
@@ -25,14 +28,19 @@
         @keydown.esc.stop.prevent="closeMenu"
         @pointerdown.stop
       >
-        <span>{{ triggerLabel }}</span>
+        <svg class="ranking-card-operations__icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
+          <circle cx="5.5" cy="4.5" r="1.25" class="ranking-card-operations__knob" />
+          <circle cx="10.5" cy="8" r="1.25" class="ranking-card-operations__knob" />
+          <circle cx="6.5" cy="11.5" r="1.25" class="ranking-card-operations__knob" />
+        </svg>
+        <span v-if="activePeriodLabel" class="ranking-card-operations__period">{{ activePeriodLabel }}</span>
         <span
           v-if="splitVariantsNormalized.length"
           class="ranking-card-operations__count"
         >
           {{ splitVariantsNormalized.length }}/{{ normalizedVariants.length }}
         </span>
-        <svg class="ranking-card-operations__chevron" :class="{ 'is-open': menuOpen }" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m4 6 4 4 4-4" /></svg>
       </button>
     </template>
 
@@ -47,7 +55,7 @@
       @click.stop
       @pointerdown.stop
     >
-      <section class="ranking-card-operations__section"><RankingTimeFilter :source-name="sourceName" :active-variant="activeVariant" @change="$emit('change-period', $event)" /></section>
+      <section v-if="hasPeriodOperations" class="ranking-card-operations__section"><RankingTimeFilter :source-name="sourceName" :active-variant="activeVariant" @change="$emit('change-period', $event)" /></section>
       <section v-if="hasSortOperations" class="ranking-card-operations__section">
         <MarketRankDirectionControl
           v-if="showNativeOrderControl"
@@ -159,6 +167,7 @@ import { getSourcePeriodOptions, getSourceContentOptions as getSourceVariantOpti
 import { getSubtypeLabel } from "@/utils/sourceLabels";
 import { normalizeLocale } from "@/utils/locale";
 import { HOVER_MENU_OPEN_EVENT, announceHoverMenuOpen } from "@/utils/hoverMenu";
+import { useTrendsCatalogRevision } from "@/composables/useTrendsCatalogRevision";
 
 defineEmits(["change-direction", "change-period"]);
 
@@ -180,6 +189,7 @@ const props = defineProps({
 const store = mainStore();
 const { t, locale: i18nLocale } = useI18n({ useScope: "global" });
 const locale = computed(() => normalizeLocale(i18nLocale.value));
+const catalogRevision = useTrendsCatalogRevision();
 const menuOpen = ref(false);
 const draftVariants = ref([]);
 const hoverCapable = ref(false);
@@ -216,16 +226,23 @@ const isProjection = computed(
 const effectiveSplitControl = computed(
   () => props.showSplitControl && normalizedVariants.value.length > 1,
 );
+const periodOptions = computed(() => {
+  catalogRevision.value;
+  return getSourcePeriodOptions(props.sourceName, props.activeVariant);
+});
+const hasPeriodOperations = computed(() => periodOptions.value.length > 1);
 const visible = computed(
-  () => Boolean(props.sourceName) ||
+  () =>
+    hasPeriodOperations.value ||
     hasSortOperations.value ||
     effectiveSplitControl.value ||
     props.hasExtraOperations,
 );
 const triggerTitle = computed(() => t("hotList.rankOperations"));
-const triggerLabel = computed(() => {
-  const period = getSourcePeriodOptions(props.sourceName,props.activeVariant).find(o=>o.value===props.activeVariant)?.period;
-  return period ? rankingPeriodLabel(period,locale.value) : triggerTitle.value;
+const activePeriodLabel = computed(() => {
+  if (!hasPeriodOperations.value) return "";
+  const period = periodOptions.value.find((o) => o.value === props.activeVariant)?.period;
+  return period ? rankingPeriodLabel(period, locale.value) : "";
 });
 const canMergeAll = computed(
   () =>
@@ -235,6 +252,7 @@ const canMergeAll = computed(
 );
 
 const variantOptions = computed(() => {
+  catalogRevision.value;
   const byValue = new Map(
     getSourceVariantOptions(props.sourceName).map((item) => [
       String(item?.value || ""),
@@ -403,12 +421,16 @@ watch(
 }
 
 .ranking-card-operations__trigger {
-  gap: 5px;
+  gap: 4px;
+  min-width: 26px;
+  padding: 4px 5px;
+  color: var(--n-text-color-3, var(--n-text-color-2));
 }
 
 .ranking-card-operations__trigger:hover,
 .ranking-card-operations__trigger:focus-visible,
 .ranking-card-operations__trigger.is-active,
+.ranking-card-operations__trigger.is-open,
 .ranking-card-operations__action:hover,
 .ranking-card-operations__action:focus-visible,
 .ranking-card-operations__option:hover,
@@ -417,7 +439,7 @@ watch(
 .ranking-card-operations__selection-link:hover,
 .ranking-card-operations__selection-link:focus-visible {
   color: var(--n-primary-color, #ea444d);
-  background: rgba(127, 127, 127, 0.06);
+  background: rgba(127, 127, 127, 0.08);
 }
 
 .ranking-card-operations__trigger:focus-visible,
@@ -426,6 +448,11 @@ watch(
 .ranking-card-operations__selection-link:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--n-primary-color, #ea444d) 35%, transparent);
   outline-offset: 1px;
+}
+
+.ranking-card-operations__period {
+  font-size: 11px;
+  font-weight: 560;
 }
 
 .ranking-card-operations__count {
@@ -441,23 +468,22 @@ watch(
   font-variant-numeric: tabular-nums;
 }
 
-.ranking-card-operations__chevron {
+.ranking-card-operations__icon {
   display: block;
-  width: 12px;
-  height: 12px;
-  flex: 0 0 12px;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
   align-self: center;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transform-origin: 50% 50%;
-  transition: transform .16s ease;
 }
-.ranking-card-operations__chevron.is-open { transform: rotate(180deg); }
-@media (prefers-reduced-motion: reduce) {
-  .ranking-card-operations__chevron { transition: none; }
+.ranking-card-operations__knob {
+  fill: var(--n-card-color, #fff);
+  stroke: currentColor;
+  stroke-width: 1.4;
 }
 
 .ranking-card-operations__panel {

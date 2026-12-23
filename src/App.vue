@@ -14,7 +14,7 @@
         headerExpanded ? 'header-expanded' : 'header-collapsed',
       ]"
     >
-      <FloatingActions v-show="!quickPreview.show.value" />
+      <FloatingActions v-show="!quickPreview.show.value && store.analyticsPromptDismissed" />
       <Header
         ref="headerRef"
         :navigation-open="navigationOpen"
@@ -46,17 +46,25 @@
         </n-drawer-content>
       </n-drawer>
       <RankingQuickPreview v-if="quickPreview.target.value" :controller="quickPreview" :viewport-width="viewportWidth" />
+      <SourceMobileMockupModal
+        v-if="sourceMockupPreview.payload.value"
+        :controller="sourceMockupPreview"
+        :viewport-width="viewportWidth"
+        :viewport-height="viewportHeight"
+      />
+      <AdSenseBanner v-if="adsenseSlotEnabled" />
       <Footer class="site-footer" />
       <AnalyticsConsent />
       <HotboardManager
+        v-if="hotboardManagerOpen"
         v-model:show="hotboardManagerOpen"
         :initial-category-id="hotboardManagerCategoryId"
       />
       <SettingsModal
-        v-if="settingsWarm || settingsOpen"
+        v-if="settingsOpen"
         v-model:show="settingsOpen"
       />
-      <SpeedInsights v-if="showSpeedInsights" />
+      <component :is="SpeedInsights" v-if="showSpeedInsights && SpeedInsights" />
     </n-layout>
   </Provider>
 </template>
@@ -73,10 +81,11 @@ import ContextToolbar from "@/components/ContextToolbar.vue";
 import { defineAsyncComponent, provide } from "vue";
 import RankingNavigation from "@/components/RankingNavigation.vue";
 import { RANKING_QUICK_PREVIEW, createRankingQuickPreview } from "@/composables/useRankingQuickPreview";
+import { SOURCE_MOCKUP_PREVIEW, createSourceMockupPreview } from "@/composables/useSourceMockupPreview";
 import { RANKING_NAVIGATION_KEY, useRankingNavigation } from "@/composables/useRankingNavigation";
-import { SpeedInsights } from "@vercel/speed-insights/vue";
 import { useRouter } from "vue-router";
 import { DATA_REFRESH_EVENT, requestDataRefresh } from "@/utils/dataRefresh";
+import { getAdSenseConfig } from "@/utils/vendorAnalytics";
 
 const store = mainStore();
 const router = useRouter();
@@ -85,10 +94,20 @@ provide(RANKING_NAVIGATION_KEY, navigation);
 const quickPreview = createRankingQuickPreview();
 provide(RANKING_QUICK_PREVIEW, quickPreview);
 const RankingQuickPreview = defineAsyncComponent(() => import("@/components/RankingQuickPreview.vue"));
-watch(() => router.currentRoute.value.fullPath, () => quickPreview.close());
+const sourceMockupPreview = createSourceMockupPreview();
+provide(SOURCE_MOCKUP_PREVIEW, sourceMockupPreview);
+const SourceMobileMockupModal = defineAsyncComponent(() => import("@/components/SourceMobileMockupModal.vue"));
+watch(
+  () => router.currentRoute.value.fullPath,
+  () => {
+    quickPreview.close();
+    sourceMockupPreview.close();
+  },
+);
 const headerRef = ref(null);
 const headerHeight = ref(96);
 const viewportWidth = ref(typeof window === "undefined" ? 1440 : window.innerWidth);
+const viewportHeight = ref(typeof window === "undefined" ? 900 : window.innerHeight);
 const isNarrow = computed(() => viewportWidth.value < 1100);
 const navigationOpen = computed(() => navigation.isList.value && (isNarrow.value ? navigation.drawerOpen.value : !navigation.preferences.collapsed));
 const toggleNavigation = () => {
@@ -97,6 +116,7 @@ const toggleNavigation = () => {
 };
 const updateViewport = () => {
   viewportWidth.value = window.innerWidth;
+  viewportHeight.value = window.innerHeight;
   if (!isNarrow.value) navigation.drawerOpen.value = false;
 };
 let headerObserver;
@@ -116,24 +136,17 @@ const HotboardManager = defineAsyncComponent(
 const SettingsModal = defineAsyncComponent(
   () => import("@/components/SettingsModal.vue"),
 );
+const AdSenseBanner = defineAsyncComponent(
+  () => import("@/components/AdSenseBanner.vue"),
+);
+const adsenseSlotEnabled = Boolean(getAdSenseConfig().slotDisplay);
 const hotboardManagerOpen = ref(false);
 const hotboardManagerCategoryId = ref(null);
+// Optional manager dialogs are intentionally mounted only when opened.
+// Warming SettingsModal 320ms after startup fetched a substantial dialog
+// graph while the first ranking page was still downloading its own modules.
+// On-demand mounting keeps the first reader request ahead of unused controls.
 const settingsOpen = ref(false);
-const settingsWarm = ref(false);
-let settingsWarmHandle = null;
-const warmSettingsModal = () => {
-  if (settingsWarm.value) return;
-  settingsWarm.value = true;
-};
-const scheduleSettingsWarmup = () => {
-  if (typeof window === "undefined") return;
-  settingsWarmHandle = window.setTimeout(warmSettingsModal, 320);
-};
-const cancelSettingsWarmup = () => {
-  if (settingsWarmHandle == null || typeof window === "undefined") return;
-  window.clearTimeout(settingsWarmHandle);
-  settingsWarmHandle = null;
-};
 const openHotboardManager = (categoryId = null) => {
   navigation.drawerOpen.value = false;
   hotboardManagerCategoryId.value = categoryId || null;
@@ -155,6 +168,7 @@ const routeViewKey = computed(() => {
   const routeName = String(currentRoute?.name || "");
   if (["list", "list-locale", "list-legacy"].includes(routeName)) return `ranking-reader:${currentRoute.params.locale || 'zh-CN'}`;
   if (/^(chigua|ai|wool|game-deals)-topic(?:-locale)?$/.test(routeName)) return currentRoute?.path || "/";
+  if (/^ai-quota-radar(?:-vendor)?(?:-locale)?$/.test(routeName)) return currentRoute?.path || "/";
   if (routeName === "event" || routeName === "event-locale") {
     return currentRoute?.path || "/";
   }
@@ -169,8 +183,16 @@ const routeViewKey = computed(() => {
     Object.entries(query).sort(([left], [right]) => left.localeCompare(right)),
   )}`;
 });
+const SpeedInsights =
+  typeof __VERCEL_RUNTIME__ !== "undefined" && __VERCEL_RUNTIME__ === true
+    ? defineAsyncComponent(() =>
+        import("@vercel/speed-insights/vue").then((mod) => mod.SpeedInsights)
+      )
+    : null;
 const showSpeedInsights =
   import.meta.env.PROD &&
+  typeof __VERCEL_RUNTIME__ !== "undefined" &&
+  __VERCEL_RUNTIME__ === true &&
   (typeof window === "undefined" ||
     (window.location.hostname !== "127.0.0.1" &&
       window.location.hostname !== "localhost"));
@@ -218,6 +240,16 @@ const autoRefreshRouteNames = new Set([
   "game-deals-topic-locale",
   "chigua-topic",
   "chigua-topic-locale",
+  "ai-topic",
+  "ai-topic-locale",
+  "ai-quota-radar",
+  "ai-quota-radar-locale",
+  "ai-quota-radar-vendor",
+  "ai-quota-radar-vendor-locale",
+  "gta6-radar",
+  "gta6-radar-locale",
+  "gta6-radar-section",
+  "gta6-radar-section-locale",
   "event",
   "event-locale",
 ]);
@@ -239,7 +271,7 @@ const isAutoRefreshRoute = computed(() => {
   return (
     autoRefreshRouteNames.has(currentRoute?.name) ||
     path === "/" ||
-    /\/(category|rank|topic|event)(\/|$)/.test(path)
+    /\/(category|rank|topic|event|ai-quota-radar|gta6)(\/|$)/.test(path)
   );
 });
 
@@ -519,8 +551,21 @@ watch(
 onMounted(() => {
   updateViewport();
   window.addEventListener("resize", updateViewport);
-  headerObserver = new ResizeObserver(([entry]) => { headerHeight.value = Math.ceil(entry.target.getBoundingClientRect().height); });
-  if (headerRef.value?.$el) headerObserver.observe(headerRef.value.$el);
+  headerObserver = new ResizeObserver(([entry]) => {
+    const nextHeight = Math.ceil(entry.target.getBoundingClientRect().height);
+    headerHeight.value = nextHeight;
+    if (typeof document !== "undefined") {
+      document.documentElement.style.setProperty("--site-header-height", `${nextHeight}px`);
+    }
+  });
+  if (headerRef.value?.$el) {
+    headerObserver.observe(headerRef.value.$el);
+    if (typeof document !== "undefined") {
+      const initialHeight = Math.ceil(headerRef.value.$el.getBoundingClientRect().height) || headerHeight.value;
+      headerHeight.value = initialHeight;
+      document.documentElement.style.setProperty("--site-header-height", `${initialHeight}px`);
+    }
+  }
   removeScrollBeforeGuard = router.beforeEach((_to, from) => {
     navigation.rememberPage();
     scrollPositions.set(scrollKey(from), pageScrollElement()?.scrollTop || 0);
@@ -529,6 +574,7 @@ onMounted(() => {
   removeScrollAfterGuard = router.afterEach((to, from, failure) => {
     if (failure || to.path === from.path) return;
     clearTimeout(restoreScrollTimer);
+    if (to.query?.locate) return;
     const top = scrollPositions.get(scrollKey(to)) || 0;
     nextTick(() => {
       pageScrollElement()?.scrollTo({ top, behavior: "instant" });
@@ -543,7 +589,6 @@ onMounted(() => {
   });
   reconcileAutoRefresh();
   store.checkNewsUpdate();
-  scheduleSettingsWarmup();
   if (typeof document !== "undefined") {
     document.addEventListener(
       "visibilitychange",
@@ -581,7 +626,6 @@ onBeforeUnmount(() => {
   removeScrollBeforeGuard?.();
   removeScrollAfterGuard?.();
   clearTimeout(restoreScrollTimer);
-  cancelSettingsWarmup();
   if (removeAutoRefreshRouteGuard) {
     removeAutoRefreshRouteGuard();
     removeAutoRefreshRouteGuard = null;

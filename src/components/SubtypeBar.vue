@@ -146,6 +146,7 @@ const props = defineProps({
   groups: { type: Array, default: () => [] },
   activeValue: { type: String, default: null },
   fallbackLabel: { type: String, default: "" },
+  sourceLabel: { type: String, default: "" },
 });
 
 const emit = defineEmits(["change"]);
@@ -197,9 +198,22 @@ const compactText = (value = "") =>
     .replace(/Top Episodes/gi, "Episodes")
     .trim();
 
+const stripRedundantSourcePrefix = (value = "") => {
+  let out = String(value || "").trim();
+  const srcLabel = String(props.sourceLabel || "").trim();
+  if (srcLabel && srcLabel.length >= 2) {
+    const escaped = srcLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const stripped = out.replace(new RegExp(`^${escaped}(?:\\s*[·•:/\\-–—]|\\s+|(?:\\s*v?\\d+(?:\\.\\d+)+\\s+)|(?=[^a-zA-Z0-9\\s]))`, "i"), "").trim();
+    if (stripped.length >= 2) out = stripped;
+  }
+  out = out.replace(/^LiveBench\s*\d+(?:\.\d+)?\s*[·•:\-\s]+/i, "").trim() || out;
+  return out;
+};
+
 const compactTriggerLabel = (label = "") => {
-  const parsed = splitHierarchicalLabel(label);
-  if (!parsed) return compactText(label);
+  const cleaned = stripRedundantSourcePrefix(label);
+  const parsed = splitHierarchicalLabel(cleaned);
+  if (!parsed) return compactText(cleaned);
   return `${compactText(parsed.group)} · ${compactText(parsed.leaf)}`;
 };
 
@@ -517,12 +531,12 @@ onBeforeUnmount(() => {
 
 .desktop-menu-grid {
   display: grid;
-  gap: 8px 12px;
+  gap: 6px 8px;
 }
 
 .desktop-menu-grid:not(.is-mega) {
   grid-auto-flow: column;
-  grid-auto-columns: minmax(150px, max-content);
+  grid-auto-columns: minmax(104px, max-content);
 }
 
 .desktop-menu-grid.single-group:not(.is-mega) {
@@ -531,18 +545,28 @@ onBeforeUnmount(() => {
 }
 
 .desktop-menu-grid.is-mega {
-  width: min(620px, calc(100vw - 44px));
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 14px;
+  width: max-content;
+  max-width: min(520px, calc(100vw - 44px));
+}
+
+.desktop-menu-grid.is-mega .menu-group {
+  min-width: 88px;
 }
 
 .desktop-menu-grid.single-group.is-mega {
   display: block;
-  width: min(520px, calc(100vw - 44px));
+  width: max-content;
+  max-width: min(440px, calc(100vw - 44px));
 }
 
 .desktop-menu-grid.single-group.is-mega .menu-items {
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  display: grid;
+  grid-template-columns: repeat(3, minmax(84px, max-content));
+  gap: 3px 10px;
 }
 
 .menu-group {
@@ -550,7 +574,7 @@ onBeforeUnmount(() => {
 }
 
 .menu-group-title {
-  padding: 4px 8px 7px;
+  padding: 2px 8px 5px;
   color: var(--n-text-color-3, #8a8f99);
   font-size: 11px;
   font-weight: 700;
@@ -558,7 +582,7 @@ onBeforeUnmount(() => {
 
 .menu-items {
   display: grid;
-  gap: 3px;
+  gap: 2px;
 }
 
 .menu-item,
@@ -573,7 +597,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: 2px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 6px 8px;
   border-radius: 8px;
   text-align: left;
   font-size: 12px;

@@ -12,10 +12,11 @@
           'has-icon': Boolean(iconUrl(badge)),
           'is-exclusive': badge.sourceCode === '独家' || badge.label === '独家',
           'is-semantic-category': isSemanticCategory(badge),
+          'is-subtle-suffix': isSubtleSuffix(badge),
         },
       ]"
       role="img"
-      :title="nativeTitles ? badge.label : undefined"
+      :title="nativeTitles && !isSubtleSuffix(badge) ? badge.label : undefined"
       :aria-label="badge.label"
     >
       <img
@@ -39,12 +40,17 @@ import { resolveRankingBadgeIconUrl } from '@/utils/rankingBadges';
 const props = defineProps({
   badges: { type: Array, default: () => [] },
   semanticCategories: Boolean,
+  subtleSuffix: Boolean,
   nativeTitles: { type: Boolean, default: true },
 });
 
 const theme = useThemeVars();
 const categoryStyle = computed(() => ({ '--ranking-category-text': theme.value.textColor2, '--ranking-category-bg': theme.value.hoverColor }));
 const isSemanticCategory = badge => props.semanticCategories && ['category', 'source'].includes(badge.kind) && !['独家', '独播'].includes(badge.label);
+const isSubtleSuffix = badge => props.subtleSuffix && badge.placement !== 'prefix' &&
+  badge.prominence !== 'strong' && !badge.animated &&
+  !['explosive', 'boiling', 'hot-live', 'live', 'pinned'].includes(badge.kind) &&
+  !['独家', '独播'].includes(badge.label) && !iconUrl(badge);
 const failedUrls = reactive({});
 const iconUrl = (badge) => isSemanticCategory(badge) ? '' : resolveRankingBadgeIconUrl(badge, failedUrls);
 const handleImageError = (badge) => {
@@ -111,6 +117,20 @@ const handleImageError = (badge) => {
   color: var(--ranking-category-text);
   background: var(--ranking-category-bg);
   font-weight: 500;
+}
+/* Plain factual title suffixes are typographic annotations, not colored pills.
+   Branded image badges and real live/explosive states retain their own treatment. */
+.ranking-badge.is-subtle-suffix {
+  min-width: 0;
+  height: auto;
+  padding: 0 1px;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--n-text-color-3, #737373);
+  font-size: 0.75em;
+  font-weight: 600;
+  line-height: 1.35;
 }
 .ranking-badge.has-icon {
   width: auto;

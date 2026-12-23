@@ -10,7 +10,7 @@
       data-dailyhot-theme-color
       content="#ffffff"
     />
-    <script>
+    <script data-cfasync="false">
       (() => {
         const resolveInitialTheme = () => {
           const prefersDark =
@@ -48,6 +48,53 @@
       html[data-dailyhot-theme="dark"] body,
       html[data-dailyhot-theme="dark"] #app {
         background: #101014;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        html:not([data-dailyhot-theme]),
+        html:not([data-dailyhot-theme]) body,
+        html:not([data-dailyhot-theme]) #app {
+          background: #101014;
+        }
+      }
+
+      /* Reveal a static fallback only when the entry module is slow. */
+      .dailyhot-boot-pending {
+        visibility: hidden;
+        animation: dailyhot-boot-reveal 0s 4s forwards;
+        box-sizing: border-box;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 24px;
+        color: #52525b;
+        font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        text-align: center;
+      }
+      .dailyhot-boot-pending strong {
+        color: #18181b;
+        font-size: 17px;
+        font-weight: 600;
+      }
+      html[data-dailyhot-theme="dark"] .dailyhot-boot-pending {
+        color: #a1a1aa;
+      }
+      html[data-dailyhot-theme="dark"] .dailyhot-boot-pending strong {
+        color: #fafafa;
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-dailyhot-theme]) .dailyhot-boot-pending {
+          color: #a1a1aa;
+        }
+        html:not([data-dailyhot-theme]) .dailyhot-boot-pending strong {
+          color: #fafafa;
+        }
+      }
+      @keyframes dailyhot-boot-reveal {
+        to { visibility: visible; }
       }
 
       /* Vue 刚挂载时 Naive Layout 也必须继承 boot theme，避免中间白帧。 */
@@ -107,8 +154,13 @@
     />
   </head>
   <body>
-    <div id="app"></div>
-    <script>
+    <div id="app">
+      <div class="dailyhot-boot-pending" role="status" aria-live="polite">
+        <strong>吾爱热榜</strong>
+        <span>正在打开页面…</span>
+      </div>
+    </div>
+    <script data-cfasync="false">
       (() => {
         const assetRetryParam = "__dailyhot_asset_retry";
         const bootRetryParam = "__dailyhot_boot_retry";
@@ -155,9 +207,20 @@
           window.location.replace(retryUrl.toString());
         };
 
-        window.setTimeout(() => {
+        // A slow but still downloading module keeps the document interactive.
+        // Do not cancel valid asset progress at the 12-second watchdog tick.
+        // Deferral is bounded: a genuinely stuck boot still gets one recovery.
+        let pendingModuleDeferrals = 0;
+        const checkBoot = () => {
+          if (document.documentElement.dataset.dailyhotMounted === "1") return;
+          if (document.readyState !== "complete" && pendingModuleDeferrals < 2) {
+            pendingModuleDeferrals += 1;
+            window.setTimeout(checkBoot, 12000);
+            return;
+          }
           void recoverBoot();
-        }, 12000);
+        };
+        window.setTimeout(checkBoot, 12000);
 
         window.addEventListener(
           "error",
@@ -195,6 +258,6 @@
         );
       })();
     </script>
-    <script type="module" src="/src/main.js"></script>
+    <script data-cfasync="false" type="module" src="/src/main.js"></script>
   </body>
 </html>

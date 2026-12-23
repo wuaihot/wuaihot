@@ -1,28 +1,11 @@
 <template>
   <div ref="homeRef" class="home">
-    <router-link
-      v-if="isGamesCategory"
-      :to="gameDealsTopicPath"
-      class="wool-topic-entry"
-    >
-      <div>
-        <strong>{{ gameDealsTopicCopy.title }}</strong>
-        <p>{{ gameDealsTopicCopy.description }}</p>
-      </div>
-      <em>{{ gameDealsTopicCopy.open }} →</em>
-    </router-link>
-    <router-link
-      v-if="isWoolCategory"
-      :to="woolTopicPath"
-      class="wool-topic-entry"
-    >
-      <div>
-        <span>{{ woolTopicCopy.eyebrow }}</span>
-        <strong>{{ woolTopicCopy.title }}</strong>
-        <p>{{ woolTopicCopy.description }}</p>
-      </div>
-      <em>{{ woolTopicCopy.open }} →</em>
-    </router-link>
+    <div v-if="isHomeRoute && canRecoverXhs" class="xhs-visibility-notice" role="status">
+      <span>{{ xhsVisibilityCopy.hidden }}</span>
+      <n-button size="small" secondary class="no-card-drag" @click.stop="restoreXhs">
+        {{ xhsVisibilityCopy.restore }}
+      </n-button>
+    </div>
     <!-- <n-alert type="info" :show-icon="false" style="margin-bottom: 20px">
       站点未完工
     </n-alert> -->
@@ -55,12 +38,19 @@
             <div
               v-for="(item, index) in section.items"
               :key="item.cardKey"
+              :data-source-key="item.name"
+              :data-source-variant="item.projectionVariant || item.subtype || ''"
               class="news-card"
-              :class="{ 'with-entrance': enableCardEntrance }"
+              :class="{
+                'with-entrance': enableCardEntrance,
+                'is-locate-spotlight': isLocatedCard(item),
+                'is-locate-leaving': isLocatedCard(item) && isLocateLeaving,
+              }"
               :style="{ animationDelay: Math.min(index, 8) / 20 + 0.1 + 's' }"
             >
+              <span v-if="isLocatedCard(item)" class="locate-card-badge" role="status" aria-live="polite">{{ locateUiCopy.badge }}</span>
               <DirectorySourceCard v-if="item.directoryOnly" :source="item" />
-              <CatalogCardViewport v-else :compact="store.compactMode" :label="getSourceDisplayLabel(item.name, locale, item.label || item.name)"><HotList :hotData="item" /></CatalogCardViewport>
+              <CatalogCardViewport v-else :compact="store.compactMode" :label="getSourceDisplayLabel(item.name, locale, item.label || item.name)"><HotList :hotData="item" @dismiss-source="hideSource" /></CatalogCardViewport>
             </div>
           </div>
         </section>
@@ -88,13 +78,20 @@
     >
       <template #item="{ element: item, index }">
         <div
+          :data-source-key="item.name"
+          :data-source-variant="item.projectionVariant || item.subtype || ''"
           class="news-card"
-          :class="{ 'with-entrance': enableCardEntrance }"
+          :class="{
+            'with-entrance': enableCardEntrance,
+            'is-locate-spotlight': isLocatedCard(item),
+            'is-locate-leaving': isLocatedCard(item) && isLocateLeaving,
+          }"
           :key="`${store.activeCategory}-${item.cardKey}`"
           :style="{ animationDelay: Math.min(index, 8) / 20 + 0.2 + 's' }"
         >
+          <span v-if="isLocatedCard(item)" class="locate-card-badge" role="status" aria-live="polite">{{ locateUiCopy.badge }}</span>
           <DirectorySourceCard v-if="item.directoryOnly" :source="item" />
-          <CatalogCardViewport v-else :compact="store.compactMode" :label="getSourceDisplayLabel(item.name, locale, item.label || item.name)"><HotList :hotData="item" /></CatalogCardViewport>
+          <CatalogCardViewport v-else :compact="store.compactMode" :label="getSourceDisplayLabel(item.name, locale, item.label || item.name)"><HotList :hotData="item" @dismiss-source="hideSource" /></CatalogCardViewport>
         </div>
       </template>
     </draggable>
@@ -128,18 +125,13 @@ import CatalogCardViewport from "@/components/CatalogCardViewport.vue";
 import DirectorySourceCard from "@/components/DirectorySourceCard.vue";
 import draggable from "vuedraggable";
 import { useI18n } from "vue-i18n";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import {
-  buildFixedLocalePath,
   getCategoryLabel,
   getCategoryNameBySlug,
   getLocaleFromRoute,
   normalizeLocale,
 } from "@/utils/locale";
-import {
-  GAME_DEALS_TOPIC_METADATA,
-  WOOL_TOPIC_METADATA,
-} from "@/config/site-metadata.mjs";
 import { VARIANT_CATEGORY_PROJECTIONS } from "@/config/taxonomy-v3";
 import {
   getSourceCategoryIds,
@@ -148,17 +140,169 @@ import {
 import { getSourceDisplayLabel } from "@/utils/sourceLabels";
 import { getSourceVariantOptions, getSourceContentOptions, getSourceContentVariant } from "@/utils/sourceSubtypes";
 import { resolveResponsiveCardColumns } from "@/utils/responsiveColumns";
+import { filterUnavailableXhsCards } from "@/utils/xhsCardVisibility.mjs";
 import { useTrendsCatalogRevision } from "@/composables/useTrendsCatalogRevision";
 import { getCategoryScopedContentOptions } from "@/utils/categoryVariantScope";
 
 const store = mainStore();
 const { t } = useI18n({ useScope: "global" });
 const route = useRoute();
+const router = useRouter();
 const subtypeCatalogRevision = useTrendsCatalogRevision();
 const enableCardEntrance = ref(true);
 const isCardDragging = ref(false);
 const isSubtypeInteracting = ref(false);
 const sortableNews = ref([]);
+const showUnavailableXhsForInspection = ref(false);
+const activeLocateKey = ref("");
+const activeLocateVariant = ref("");
+const isLocateLeaving = ref(false);
+let locateLeaveTimer = null;
+let locateFadeTimer = null;
+let locateRetryTimer = null;
+let locateSettleTimer = null;
+
+const LOCATE_COPY = {
+  "zh-CN": { badge: "已定位" },
+  "zh-TW": { badge: "已定位" },
+  en: { badge: "Located" },
+  ja: { badge: "発見" },
+  ko: { badge: "위치" },
+};
+const locateUiCopy = computed(() => LOCATE_COPY[locale.value] || LOCATE_COPY.en);
+
+const isLocatedCard = (item) => {
+  if (!activeLocateKey.value || item?.name !== activeLocateKey.value) return false;
+  if (activeLocateVariant.value && item?.projectionVariant) {
+    return item.projectionVariant === activeLocateVariant.value;
+  }
+  return true;
+};
+
+const getLocateScrollContainer = (target) => {
+  const scrollContainer =
+    target.closest(".n-scrollbar-container") ||
+    document.querySelector(".app-layout > .n-scrollbar > .n-scrollbar-container");
+  if (scrollContainer && scrollContainer.scrollHeight > scrollContainer.clientHeight + 4) {
+    return scrollContainer;
+  }
+  return null;
+};
+
+const resolveLocateScrollDelta = (target, scrollContainer = null) => {
+  const targetRect = target.getBoundingClientRect();
+  const currentCenter = targetRect.top + targetRect.height / 2;
+  if (scrollContainer) {
+    const containerRect = scrollContainer.getBoundingClientRect();
+    const containerStyles = getComputedStyle(scrollContainer);
+    const headerClearance =
+      parseFloat(containerStyles.getPropertyValue("--site-header-height")) || 80;
+    const topClearance = headerClearance + 16;
+    const visibleHeight = Math.max(160, containerRect.height - topClearance);
+    const desiredCenter = containerRect.top + topClearance + visibleHeight / 2;
+    return currentCenter - desiredCenter;
+  }
+  const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 800;
+  return currentCenter - viewportHeight / 2;
+};
+
+const scrollLocateTarget = (target, behavior = "smooth") => {
+  const scrollContainer = getLocateScrollContainer(target);
+  if (scrollContainer) {
+    const delta = resolveLocateScrollDelta(target, scrollContainer);
+    const maxTop = Math.max(0, scrollContainer.scrollHeight - scrollContainer.clientHeight);
+    const nextTop = Math.min(maxTop, Math.max(0, scrollContainer.scrollTop + delta));
+    scrollContainer.scrollTo({ top: nextTop, behavior });
+    return;
+  }
+  target.scrollIntoView({ behavior, block: "center" });
+};
+
+const triggerLocateScroll = (attempt = 0) => {
+  const key = activeLocateKey.value || queryValue(route.query.locate);
+  if (!key || typeof document === "undefined") return;
+  activeLocateKey.value = key;
+  if (!activeLocateVariant.value) {
+    activeLocateVariant.value = queryValue(route.query.variant);
+  }
+  const escaped =
+    typeof CSS !== "undefined" && typeof CSS.escape === "function"
+      ? CSS.escape(key)
+      : key.replace(/"/g, '\\"');
+  const candidates = [...document.querySelectorAll(`.news-card[data-source-key="${escaped}"]`)];
+  const target =
+    (activeLocateVariant.value
+      ? candidates.find((el) => el.dataset.sourceVariant === activeLocateVariant.value)
+      : null) || candidates[0];
+  if (!target) {
+    if (attempt < 10) {
+      clearTimeout(locateRetryTimer);
+      locateRetryTimer = window.setTimeout(() => triggerLocateScroll(attempt + 1), 160);
+    }
+    return;
+  }
+  scrollLocateTarget(target, "auto");
+  clearTimeout(locateSettleTimer);
+  locateSettleTimer = window.setTimeout(() => {
+    if (!target.isConnected) return;
+    const container = getLocateScrollContainer(target);
+    if (Math.abs(resolveLocateScrollDelta(target, container)) > 48) {
+      scrollLocateTarget(target, "smooth");
+    }
+  }, 420);
+  clearTimeout(locateLeaveTimer);
+  isLocateLeaving.value = false;
+  clearTimeout(locateFadeTimer);
+  locateLeaveTimer = window.setTimeout(() => {
+    isLocateLeaving.value = true;
+  }, 4500);
+  locateFadeTimer = window.setTimeout(() => {
+    activeLocateKey.value = "";
+    activeLocateVariant.value = "";
+    isLocateLeaving.value = false;
+    if (queryValue(route.query?.locate) === key) {
+      const nextQuery = { ...route.query };
+      delete nextQuery.locate;
+      delete nextQuery.variant;
+      void router.replace({ path: route.path, query: nextQuery, hash: route.hash });
+    }
+  }, 5200);
+};
+// The health flag is transient. A manual hide uses the already-persisted
+// newsArr.show preference, so a refresh never silently saves an outage.
+const xhsFailed = computed(() => store.unavailableSources.includes("xiaohongshu"));
+const xhsManuallyHidden = computed(() =>
+  store.newsArr.some((item) => item.name === "xiaohongshu" && item.show === false)
+);
+const canRecoverXhs = computed(() =>
+  xhsManuallyHidden.value ||
+  (xhsFailed.value && !showUnavailableXhsForInspection.value)
+);
+const XHS_VISIBILITY_COPY = {
+  "zh-CN": { hidden: "小红书榜单已隐藏，避免加载失败时占位。", restore: "重新显示" },
+  "zh-TW": { hidden: "小紅書榜單已隱藏，避免載入失敗時佔位。", restore: "重新顯示" },
+  en: { hidden: "Xiaohongshu is hidden after a loading failure.", restore: "Show again" },
+  ja: { hidden: "小紅書は読み込みエラーのため非表示です。", restore: "再表示" },
+  ko: { hidden: "샤오홍슈는 불러오기 실패로 숨겨졌습니다.", restore: "다시 표시" },
+};
+const xhsVisibilityCopy = computed(() =>
+  XHS_VISIBILITY_COPY[locale.value] || XHS_VISIBILITY_COPY["zh-CN"]
+);
+const hideSource = (name) => {
+  if (name !== "xiaohongshu") return;
+  const source = store.newsArr.find((item) => item.name === name);
+  if (!source) return;
+  source.show = false; // Existing Pinia persistence; no registry deletion.
+  showUnavailableXhsForInspection.value = false;
+};
+const restoreXhs = () => {
+  const source = store.newsArr.find((item) => item.name === "xiaohongshu");
+  if (source) source.show = true;
+  // Allow inspecting the error card after a manual retry; otherwise a failed
+  // request would immediately remove it again with no recovery control.
+  showUnavailableXhsForInspection.value = true;
+  store.markAvailable("xiaohongshu");
+};
 const homeRef = ref(null);
 const jumpToSection = id => homeRef.value?.querySelector(`[data-all-category="${CSS.escape(String(id))}"]`)?.scrollIntoView({ block: "start", behavior: "auto" });
 const homeWidth = ref(typeof window !== "undefined" ? window.innerWidth : 1400);
@@ -287,22 +431,6 @@ const sourceMatchesSearch = (item) => {
     .toLowerCase();
   return haystack.includes(query);
 };
-const isWoolCategory = computed(() => forcedCategoryName.value === "羊毛");
-const isGamesCategory = computed(() => forcedCategoryName.value === "游戏");
-const gameDealsTopicCopy = computed(
-  () =>
-    GAME_DEALS_TOPIC_METADATA[locale.value] ||
-    GAME_DEALS_TOPIC_METADATA["zh-CN"],
-);
-const gameDealsTopicPath = computed(() =>
-  buildFixedLocalePath(locale.value, "/topic/game-deals"),
-);
-const woolTopicCopy = computed(
-  () => WOOL_TOPIC_METADATA[locale.value] || WOOL_TOPIC_METADATA["zh-CN"],
-);
-const woolTopicPath = computed(() =>
-  buildFixedLocalePath(locale.value, "/topic/wool"),
-);
 const currentCategoryName = computed(() =>
   forcedCategoryName.value ||
   (store.categoryEnabled && store.activeCategory !== "全部"
@@ -567,9 +695,13 @@ const scopedNews = computed(() => {
   );
 });
 const filteredNews = computed(() =>
-  categoryView.value === "card"
-    ? scopedNews.value.filter(sourceMatchesSearch)
-    : scopedNews.value,
+  filterUnavailableXhsCards(
+    categoryView.value === "card"
+      ? scopedNews.value.filter(sourceMatchesSearch)
+      : scopedNews.value,
+    store.unavailableSources,
+    showUnavailableXhsForInspection.value,
+  ),
 );
 
 const showAllSplitDirectory = computed(() =>
@@ -699,9 +831,29 @@ onMounted(() => {
     "dailyhot:subtype-interaction",
     handleSubtypeInteraction,
   );
+  if (activeLocateKey.value) {
+    nextTick(() => triggerLocateScroll());
+  }
 });
 
+watch(
+  () => [route.query.locate, route.query.variant, filteredNews.value.length],
+  ([locateVal, variantVal]) => {
+    const target = queryValue(locateVal);
+    if (!target) return;
+    if (target === "xiaohongshu") showUnavailableXhsForInspection.value = true;
+    activeLocateKey.value = target;
+    activeLocateVariant.value = queryValue(variantVal);
+    nextTick(() => triggerLocateScroll());
+  },
+  { immediate: true },
+);
+
 onBeforeUnmount(() => {
+  clearTimeout(locateLeaveTimer);
+  clearTimeout(locateFadeTimer);
+  clearTimeout(locateRetryTimer);
+  clearTimeout(locateSettleTimer);
   homeResizeObserver?.disconnect?.();
   homeResizeObserver = null;
   window.removeEventListener(
@@ -767,44 +919,18 @@ const reset = () => {
 
 <style lang="scss" scoped>
 .home {
-  .wool-topic-entry {
+  .xhs-visibility-notice {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 20px;
-    margin-bottom: 20px;
-    padding: 17px 20px;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 9px 13px;
     border: 1px solid var(--n-border-color);
-    border-radius: 12px;
-    color: var(--n-text-color);
-    text-decoration: none;
-  }
-  .wool-topic-entry span,
-  .wool-topic-entry p,
-  .wool-topic-entry em {
-    color: var(--n-text-color-3);
-  }
-  .wool-topic-entry span {
-    display: block;
-    margin-bottom: 4px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-  }
-  .wool-topic-entry strong {
-    display: block;
-    font-size: 16px;
-  }
-  .wool-topic-entry p {
-    margin: 5px 0 0;
-    font-size: 12px;
-    line-height: 1.5;
-  }
-  .wool-topic-entry em {
-    flex: 0 0 auto;
-    font-size: 12px;
-    font-style: normal;
-    white-space: nowrap;
+    border-radius: 10px;
+    margin-bottom: 15px;
+    color: var(--n-text-color-2);
+    font-size: 13px;
   }
 
   .all-split-layout {
@@ -922,6 +1048,122 @@ const reset = () => {
   .news-card-drag {
     cursor: grabbing;
   }
+
+  .news-card {
+    position: relative;
+    border-radius: 12px;
+    scroll-margin-top: calc(var(--navigation-sticky-top, 80px) + 16px);
+  }
+  .news-card.is-locate-spotlight {
+    --locate-accent: var(--n-primary-color, #ea444d);
+    border-radius: 12px;
+    animation: locate-breath-light 1.3s cubic-bezier(0.4, 0, 0.2, 1) 3 both;
+    z-index: 4;
+  }
+  .news-card.is-locate-spotlight::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: 5;
+    opacity: 0;
+    animation: locate-focus-ripple 1.3s cubic-bezier(0.16, 1, 0.3, 1) 3 both;
+  }
+  .news-card.is-locate-spotlight :deep(.hot-list),
+  .news-card.is-locate-spotlight :deep(.directory-source-card) {
+    animation: locate-border-breath 1.3s cubic-bezier(0.4, 0, 0.2, 1) 3 both;
+  }
+  .news-card.is-locate-spotlight :deep(.n-card-header) {
+    border-radius: 11px 11px 0 0;
+    animation: locate-header-light 1.3s cubic-bezier(0.4, 0, 0.2, 1) 3 both;
+  }
+  .news-card.is-locate-spotlight.is-locate-leaving {
+    animation: none;
+    box-shadow: none;
+    transition: box-shadow 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .news-card.is-locate-spotlight.is-locate-leaving :deep(.hot-list),
+  .news-card.is-locate-spotlight.is-locate-leaving :deep(.directory-source-card) {
+    animation: none;
+    border-color: var(--n-border-color) !important;
+    transition: border-color 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .news-card.is-locate-spotlight.is-locate-leaving :deep(.n-card-header) {
+    animation: none;
+    background: transparent;
+    transition: background-color 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .locate-card-badge {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+    pointer-events: none;
+  }
+  @keyframes locate-breath-light {
+    0%, 100% {
+      box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--locate-accent) 26%, transparent),
+        0 0 0 3px color-mix(in srgb, var(--locate-accent) 8%, transparent),
+        0 10px 26px -12px color-mix(in srgb, var(--locate-accent) 18%, rgba(15, 23, 42, 0.16));
+    }
+    42% {
+      box-shadow:
+        0 0 0 2px color-mix(in srgb, var(--locate-accent) 68%, transparent),
+        0 0 0 9px color-mix(in srgb, var(--locate-accent) 24%, transparent),
+        0 20px 44px -10px color-mix(in srgb, var(--locate-accent) 34%, rgba(15, 23, 42, 0.22));
+    }
+  }
+  @keyframes locate-border-breath {
+    0%, 100% {
+      border-color: color-mix(in srgb, var(--locate-accent) 42%, var(--n-border-color));
+    }
+    42% {
+      border-color: color-mix(in srgb, var(--locate-accent) 92%, transparent);
+    }
+  }
+  @keyframes locate-header-light {
+    0%, 100% {
+      background: color-mix(in srgb, var(--locate-accent) 4.5%, transparent);
+    }
+    42% {
+      background: color-mix(in srgb, var(--locate-accent) 14%, transparent);
+    }
+  }
+  @keyframes locate-focus-ripple {
+    0% {
+      opacity: 0.85;
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--locate-accent) 52%, transparent);
+    }
+    100% {
+      opacity: 0;
+      box-shadow: 0 0 0 15px color-mix(in srgb, var(--locate-accent) 0%, transparent);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .news-card.is-locate-spotlight,
+    .news-card.is-locate-spotlight::after,
+    .news-card.is-locate-spotlight :deep(.hot-list),
+    .news-card.is-locate-spotlight :deep(.directory-source-card),
+    .news-card.is-locate-spotlight :deep(.n-card-header) {
+      animation: none;
+    }
+    .news-card.is-locate-spotlight::after {
+      opacity: 0;
+    }
+    .news-card.is-locate-spotlight {
+      box-shadow:
+        0 0 0 2px color-mix(in srgb, var(--locate-accent) 55%, transparent),
+        0 0 0 5px color-mix(in srgb, var(--locate-accent) 16%, transparent);
+    }
+  }
 }
 
 @media (max-width: 980px) {
@@ -950,16 +1192,6 @@ const reset = () => {
   }
 }
 
-@media (max-width: 559px) {
-  .home .wool-topic-entry {
-    align-items: flex-start;
-    padding: 14px 15px;
-  }
-  .home .wool-topic-entry p {
-    display: none;
-  }
-}
-
 // 出现动画
 @keyframes cardShow {
   0% {
@@ -980,4 +1212,49 @@ const reset = () => {
 .catalog-toc a:hover, .catalog-toc a:focus-visible { color:var(--n-primary-color); background:var(--n-action-color); }
 .home .all-split-layout:has(.catalog-toc) { display:grid; grid-template-columns:150px minmax(0,1fr); gap:20px; align-items:start; }
 @media(max-width:900px) { .home .all-split-layout:has(.catalog-toc) { display:block; } .catalog-toc { flex-direction:row; flex-wrap:wrap; position:static; margin-bottom:12px; gap:3px; } .catalog-toc a { min-height:44px; box-sizing:border-box; } }
+</style>
+
+<style lang="scss">
+html[data-dailyhot-theme="dark"] .home .news-card.is-locate-spotlight {
+  animation: locate-breath-dark 1.3s cubic-bezier(0.4, 0, 0.2, 1) 3 both;
+}
+html[data-dailyhot-theme="dark"] .home .news-card.is-locate-spotlight .n-card-header {
+  animation: locate-header-dark 1.3s cubic-bezier(0.4, 0, 0.2, 1) 3 both;
+}
+html[data-dailyhot-theme="dark"] .home .news-card.is-locate-spotlight.is-locate-leaving {
+  animation: none;
+  box-shadow: none;
+}
+html[data-dailyhot-theme="dark"] .home .news-card.is-locate-spotlight.is-locate-leaving .n-card-header {
+  animation: none;
+  background: transparent;
+}
+@keyframes locate-breath-dark {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--locate-accent) 30%, transparent),
+      0 0 0 3px color-mix(in srgb, var(--locate-accent) 12%, transparent),
+      0 12px 28px -12px rgba(0, 0, 0, 0.45);
+  }
+  42% {
+    box-shadow:
+      0 0 0 2px color-mix(in srgb, var(--locate-accent) 74%, transparent),
+      0 0 0 10px color-mix(in srgb, var(--locate-accent) 30%, transparent),
+      0 22px 48px -10px rgba(0, 0, 0, 0.62);
+  }
+}
+@keyframes locate-header-dark {
+  0%, 100% {
+    background: color-mix(in srgb, var(--locate-accent) 7%, transparent);
+  }
+  42% {
+    background: color-mix(in srgb, var(--locate-accent) 20%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-dailyhot-theme="dark"] .home .news-card.is-locate-spotlight,
+  html[data-dailyhot-theme="dark"] .home .news-card.is-locate-spotlight .n-card-header {
+    animation: none;
+  }
+}
 </style>

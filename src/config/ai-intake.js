@@ -18,7 +18,7 @@ export const AI_INTAKE_OPTIONS = [
   ...AI_VENDOR_MODELS.map(f=>({value:f.key,label:f.name+' · 模型仓库'})),...AI_PEOPLE.map(f=>({value:f.key,label:f.name})),
 ];
 export const AI_MODEL_OPTIONS = [
-  {value:'consensus',label:'跨榜综合'}, {value:'livebench',label:'LiveBench 综合'}, {value:'coding',label:'LiveBench 编程'},
-  {value:'reasoning',label:'LiveBench 推理'}, {value:'analysis',label:'LiveBench 数据分析'},
+  {value:'consensus',label:'跨榜综合'}, {value:'livebench',label:'LiveBench 2.0 综合'}, {value:'coding',label:'LiveBench 2.0 编程'},
+  {value:'reasoning',label:'LiveBench 2.0 推理'}, {value:'analysis',label:'LiveBench 2.0 数据分析'},
   {value:'aa',label:'Artificial Analysis'}, {value:'arena',label:'Arena 用户偏好'},
 ];

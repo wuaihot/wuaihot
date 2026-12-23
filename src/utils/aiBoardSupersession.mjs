@@ -1,10 +1,17 @@
 import {aiPrimarySource} from './aiEvidence.mjs';
-import {aiQuotaResetNotice} from './aiQuotaReset.mjs';
+import {aiQuotaResetNotice,aiQuotaVendor} from './aiQuotaReset.mjs';
 
 // Supersession is a board projection, never a deletion from the reading archive.
 // Fixed first-party identities prevent an unrelated report from retiring an announcement.
 function updateIdentity(item) {
-  if(aiPrimarySource(item)!=='ai-author-thsottiaux')return null;
+  const source=aiPrimarySource(item);
+  const vendor=aiQuotaVendor(item);
+  if(source!=='ai-author-thsottiaux'){
+    if(vendor && aiQuotaResetNotice(item)){
+      return {series:null,edition:null,notice:`${vendor}-quota-reset`};
+    }
+    return null;
+  }
   const title=String(item.originalTitle || item.title || '');
   const editorial=item.extra?.editorial;
   const analysis=item.extra?.aiAnalysis;

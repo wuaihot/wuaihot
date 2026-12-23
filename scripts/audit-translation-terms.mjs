@@ -140,4 +140,53 @@ assert.equal(restoreAiReadableTerms("Fashion model wins award","模特获奖"),"
 assert.equal(restoreAiReadableTerms("Master of Laws graduation","法学硕士毕业"),"法学硕士毕业","law degrees without an original LLM acronym are not overwritten");
 assert.match(clientApiSource,/rawFallback \? \["\/api"\]/,"raw fallback stays on the authorized same-origin proxy");
 assert.match(proxySource,/x-readable-raw-fallback/);
-console.log("[translation-protocol] protected failure, public-text fallback, brand identity, shuffled envelopes and opt-in boundaries verified");
+assert.match(proxySource,/translateReadableBodyWithEdge/,"serverless readable-translate must wire built-in Edge fallback");
+
+const translateEngineSource = fs.readFileSync(
+  new URL("../src/utils/translateEngine.js", import.meta.url),
+  "utf8",
+);
+assert.match(
+  translateEngineSource,
+  /translatePlainTextsWithEdge\(uniqueTexts,\s*locale\)/,
+  "client plain-text translation must try Microsoft Edge before Google Translate",
+);
+assert.match(
+  translateEngineSource,
+  /GOOGLE_TRANSLATE_CIRCUIT_BREAKER_MS/,
+  "client Google Translate fallback must include a session circuit breaker",
+);
+
+const { translateTextsWithEdge, translateReadableBodyWithEdge, resolveEdgeTargetLocale } = await import("../api/_edge-translate.js");
+assert.equal(resolveEdgeTargetLocale("zh-CN"), "zh-Hans");
+assert.equal(resolveEdgeTargetLocale("zh-TW"), "zh-Hant");
+assert.equal(resolveEdgeTargetLocale("ja"), "ja");
+
+let translateCalls = 0;
+const mockEdgeFetch = async (url, options = {}) => {
+  assert.match(String(url), /edge\.microsoft\.com\/translate\/translatetext\?to=zh-Hans&isEnterpriseClient=false/);
+  translateCalls += 1;
+  if (translateCalls === 1) {
+    return { ok: false, status: 429, json: async () => ({}) };
+  }
+  const reqBody = JSON.parse(options.body);
+  assert.ok(Array.isArray(reqBody) && typeof reqBody[0] === "string", "translatetext body must be a JSON string array");
+  return {
+    ok: true,
+    status: 200,
+    json: async () => reqBody.map((text) => ({ translations: [{ text: `译:${text}` }] })),
+  };
+};
+const edgeResult = await translateTextsWithEdge(["MiniMax M4 released", "Kimi K3.1 Pro"], "zh-CN", { fetchImpl: mockEdgeFetch });
+assert.equal(edgeResult.success, true);
+assert.equal(edgeResult.provider, "edge");
+assert.equal(translateCalls, 2, "429 must trigger one retry");
+assert.equal(edgeResult.data[0].translated, "译:MiniMax M4 released");
+const edgeBodyResult = await translateReadableBodyWithEdge(
+  JSON.stringify({ texts: ["Hello world"], locale: "zh-CN" }),
+  { fetchImpl: mockEdgeFetch },
+);
+assert.equal(edgeBodyResult.success, true);
+assert.equal(edgeBodyResult.data[0].translated, "译:Hello world");
+
+console.log("[translation-protocol] protected failure, public-text fallback, brand identity, shuffled envelopes, Edge fallback and opt-in boundaries verified");

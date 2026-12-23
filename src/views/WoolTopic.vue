@@ -140,7 +140,7 @@
               :href="opportunityHref(item)"
               target="_blank"
               rel="noopener noreferrer"
-              @click="handleOpportunityClick($event, item)"
+              @click="handleOpportunityClick($event, item, index)"
             >
               <h3>{{ item.title }}</h3>
             </a>
@@ -199,7 +199,7 @@
             :href="opportunityHref(item)"
             target="_blank"
             rel="noopener noreferrer"
-            @click="handleOpportunityClick($event, item)"
+            @click="handleOpportunityClick($event, item, index)"
             >{{ opportunityActionLabel(item) }}</a
           >
         </article>
@@ -225,6 +225,7 @@ import PageWidthMenu from "@/components/PageWidthMenu.vue";
 import CompactFilter from "@/components/CompactFilter.vue";
 import { DATA_REFRESH_EVENT } from "@/utils/dataRefresh";
 import { getHotListsWithFallback } from "@/api";
+import { readSessionSnapshot, writeSessionSnapshot } from "@/utils/sessionSnapshotCache.mjs";
 import { WOOL_TOPIC_METADATA } from "@/config/site-metadata.mjs";
 import { GAME_DEAL_SOURCE_IDS } from "@/config/topics";
 import { getLocaleFromRoute, normalizeLocale } from "@/utils/locale";
@@ -233,9 +234,11 @@ import { getSourceLogo, getSourceLogoFallback } from "@/utils/sourceLogos";
 import { enhanceReadableResultTitles } from "@/utils/readableTitles";
 import { useRoute, useRouter } from "vue-router";
 import { useContextSearch } from "@/composables/useContextSearch";
+import { useItemMockupTrigger } from "@/composables/useItemMockupTrigger";
 
 const route = useRoute();
 const router = useRouter();
+const { openItemMockup } = useItemMockupTrigger();
 const result = ref(null);
 const loading = ref(false);
 const loadError = ref("");
@@ -772,13 +775,28 @@ const opportunityHref = (item) => {
     return navigation.sourceUrl;
   return superDealGoUrl(item);
 };
-const handleOpportunityClick = (event, item) => {
-  if (item?.source !== "super-deals") return;
-  const navigation = navigationForItem(item);
-  if (navigation?.directType !== "app" || !navigation.instructions) return;
-  event.preventDefault();
-  const id = rawSuperDealId(item);
-  superDealInstructionOpen.value[id] = !superDealInstructionOpen.value[id];
+const handleOpportunityClick = (event, item, index = 0) => {
+  if (item?.source === "super-deals") {
+    const navigation = navigationForItem(item);
+    if (navigation?.directType === "app" && navigation.instructions) {
+      event.preventDefault();
+      const id = rawSuperDealId(item);
+      superDealInstructionOpen.value[id] = !superDealInstructionOpen.value[id];
+      return;
+    }
+  }
+  openItemMockup({
+    event,
+    item,
+    items: pagedData.value,
+    activeIndex: index,
+    getSourceName: (entry) => entry?.source || "wool",
+    getSourceLabel: (entry) => sourceLabel(entry),
+    getRank: (entry, idx) => pageStart.value + idx + 1,
+    getFallbackUrl: (entry) => opportunityHref(entry),
+    category: "wool",
+    extraMeta: { surface: "wool-topic" },
+  });
 };
 const opportunityActionLabel = (item) => {
   if (item?.source !== "super-deals") return actionLabel(item);
@@ -1231,32 +1249,48 @@ const resetFilters = () => {
   currentPage.value = 1;
 };
 
+let topicRequest = 0;
 const loadTopic = async (force = false) => {
+  const request = ++topicRequest;
+  const readerLocale = locale.value;
+  const snapshotKey = `wuaihot-topic-snapshot-v1:wool:${readerLocale}`;
+  if (!force && !result.value) {
+    const cached = readSessionSnapshot(snapshotKey, {
+      validate: (d) => d?.code === 200 && Array.isArray(d?.data),
+    });
+    if (cached) result.value = cached;
+  }
   loading.value = true;
   loadError.value = "";
   try {
     const response = await getHotListsWithFallback(
       "wool-topic",
       force,
-      { locale: locale.value, translate_limit: 60 },
+      undefined,
       { forceNoCache: force },
     );
+    if (request !== topicRequest) return;
     if (response?.result?.code !== 200)
       throw new Error(response?.result?.message || "request failed");
     const rawResult = response.result;
     result.value = rawResult;
+    writeSessionSnapshot(snapshotKey, rawResult);
     loading.value = false;
     void prefetchTopSuperDeals();
     void observeVisibleSuperDeals();
-    result.value = await enhanceReadableResultTitles(rawResult, locale.value, {
+    const translated = await enhanceReadableResultTitles(rawResult, readerLocale, {
       includeDescriptions: false,
       limit: 60,
       sourceName: "wool-topic",
     });
+    if (request === topicRequest) {
+      result.value = translated;
+      writeSessionSnapshot(snapshotKey, translated);
+    }
   } catch (error) {
-    loadError.value = error?.message || "Failed to load";
+    if (request === topicRequest && !result.value) loadError.value = error?.message || "Failed to load";
   } finally {
-    loading.value = false;
+    if (request === topicRequest) loading.value = false;
   }
 };
 

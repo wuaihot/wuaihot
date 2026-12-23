@@ -74,7 +74,7 @@ export function aiBoardEvidence(item,{now=Date.now(),feeds=[]}={}) {
   if(official && /partnership|partner(?:ing|s)? with|how .{1,70}(?:uses?|using|leverag|scal)|\b(?:ads|advertising)\b|(?:合作伙伴|客户案例)|(?:如何|怎样).{1,60}(?:利用|使用)|bring(?:s|ing)?.{1,60}to ChatGPT/iu.test(title) &&
     !/模型|架构|基准|漏洞|隐私|监管|model|architecture|benchmark|vulnerab|privacy|regulat/iu.test(title))return reject();
   // A passing mention in a description doesn't make a general news story AI intelligence.
-  const verifiedEmployeeUpdate = source === 'ai-author-thsottiaux' && item.extra?.aiAnalysis?.state === 'evidence-grounded' &&
+  const verifiedEmployeeUpdate = ['ai-author-thsottiaux', 'google-author-mohansolo', 'claude-author-bcherny', 'claude-author-trq212'].includes(source) && item.extra?.aiAnalysis?.state === 'evidence-grounded' &&
     item.extra?.socialPost?.authorRole === 'employee' && (item.extra.aiAnalysis.facts?.length || 0) > 0;
   const dedicated=official || tool || project || verifiedEmployeeUpdate || ['hf-papers','arxiv-ai','huggingface-blog','reddit-localllama','producthunt-ai'].includes(source);
   if(!dedicated && !matchAiContent({title}))return reject();

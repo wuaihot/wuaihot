@@ -1,6 +1,9 @@
 let initialized = false;
 import { CONSENT_CATEGORIES } from "@/utils/analytics";
 
+const ADSENSE_CLIENT_RE = /^ca-pub-\d{8,20}$/;
+const ADSENSE_SLOT_RE = /^\d{6,20}$/;
+
 const appendScript = (src, attrs = {}) => {
   if (typeof document === "undefined") return;
   if (document.querySelector(`script[src="${src}"]`)) return;
@@ -13,27 +16,57 @@ const appendScript = (src, attrs = {}) => {
   document.head.appendChild(script);
 };
 
-const initGA4 = () => {
-  const measurementId = import.meta.env.VITE_GA_MEASUREMENT_ID;
-  if (!measurementId || typeof window === "undefined") return;
-  appendScript(`https://www.googletagmanager.com/gtag/js?id=${measurementId}`);
+export const getAdSenseConfig = () => {
+  const client = String(import.meta.env.VITE_ADSENSE_CLIENT || "").trim();
+  const slotDisplay = String(import.meta.env.VITE_ADSENSE_SLOT_DISPLAY || "").trim();
+  const validClient = ADSENSE_CLIENT_RE.test(client) ? client : "";
+  const validSlot = ADSENSE_SLOT_RE.test(slotDisplay) ? slotDisplay : "";
+  return {
+    enabled: Boolean(validClient),
+    client: validClient,
+    slotDisplay: validClient && validSlot ? validSlot : "",
+  };
+};
+
+const ensureGtagConsentDefaults = () => {
+  if (typeof window === "undefined") return;
   window.dataLayer = window.dataLayer || [];
   window.gtag =
     window.gtag ||
     function gtag() {
       window.dataLayer.push(arguments);
     };
-  window.gtag("consent", "default", {
-    analytics_storage: "granted",
-    ad_storage: "denied",
-    ad_user_data: "denied",
-    ad_personalization: "denied",
-  });
+  if (!window.__dailyhotConsentInitialized) {
+    window.__dailyhotConsentInitialized = true;
+    window.gtag("consent", "default", {
+      analytics_storage: "granted",
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+    });
+  }
+};
+
+const initGA4 = () => {
+  const measurementId = import.meta.env.VITE_GA_MEASUREMENT_ID;
+  if (!measurementId || typeof window === "undefined") return;
+  appendScript(`https://www.googletagmanager.com/gtag/js?id=${measurementId}`);
+  ensureGtagConsentDefaults();
   window.gtag("js", new Date());
   window.gtag("config", measurementId, {
     anonymize_ip: true,
     send_page_view: false,
   });
+};
+
+const initAdSense = () => {
+  const { enabled, client } = getAdSenseConfig();
+  if (!enabled || typeof window === "undefined") return;
+  ensureGtagConsentDefaults();
+  appendScript(
+    `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(client)}`,
+    { crossorigin: "anonymous" },
+  );
 };
 
 const initClarity = () => {
@@ -60,6 +93,7 @@ export const initAnalyticsVendors = () => {
   initGA4();
   initClarity();
   initBaiduTongji();
+  initAdSense();
 };
 
 export const grantAnalyticsConsentToVendors = (consent) => {

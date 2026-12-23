@@ -100,6 +100,18 @@ assert.equal(first.body.feeds.length,16);assert.equal(first.body.feeds.filter(f=
 assert.equal(JSON.stringify(first.body).includes("private token"),false);
 const beforeCache=network;await request();assert.ok(network-beforeCache<=1,"successful snapshots are reused; failed source may retry");
 const second=await request({cursor:"16",revision:first.body.coverage.revision});assert.equal(second.body.coverage.checked,20);assert.equal(second.body.next,null);
+const [snapshot,concurrentSnapshot]=await Promise.all([request({view:"snapshot"}),request({view:"snapshot"})]);
+assert.equal(snapshot.code,200);
+assert.equal(snapshot.body.coverage.checked,20);
+assert.equal(snapshot.body.coverage.total,20);
+assert.equal(snapshot.body.next,null);
+assert.deepEqual(snapshot.body.feeds.map(({cached,...feed})=>feed),[...first.body.feeds,...second.body.feeds].map(({cached,...feed})=>feed));
+assert.deepEqual(snapshot.body.data,[...first.body.data,...second.body.data]);
+assert.deepEqual(concurrentSnapshot.body,snapshot.body);
+const beforeSnapshotCache=network;
+await request({view:"snapshot"});
+assert.equal(network,beforeSnapshotCache,"the finished scan is shared across visitors");
+assert.equal((await request({view:"snapshot",cursor:"16"})).code,400);
 assert.equal((await request({revision:"different"})).code,409);
 for(const query of [{cursor:"-1"},{cursor:"99999"},{url:"https://attacker.test"},{source:"../secret"}])assert.equal((await request(query)).code,400);
 assert.equal((await request({},"POST")).code,405);
@@ -112,5 +124,5 @@ assert.equal(aiTimes(releases[0]).published,null);assert.ok(aiTimes(releases[0])
 assert.throws(()=>parseAiReleaseAtom("invalid",feed));
 const view=readFileSync("src/views/AiTopic.vue","utf8");
 assert.ok(view.includes("AiIntelligenceBoard")&&view.includes("translateReadableTitles")&&view.includes("excludedSources.value.has(primarySource(item))"));
-assert.ok(view.includes("discoveryApplied.value=mergeAiArticles(discovered.data)")&&view.includes("restoreReadingAnchor"));
+assert.ok(view.includes("discoveryApplied.value=discovery")&&view.includes("restoreReadingAnchor"));
 console.log("AI_BOARD_OK: topics, presets, false positives, exclusions, exact-URL dedup, native rank/metrics, provider admission, bounded cached discovery, partial failures and official Atom semantics");

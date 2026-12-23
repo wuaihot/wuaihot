@@ -17,32 +17,20 @@ export async function readAiSupplement(read,{isCurrent=()=>true}={}) {
 
 export function createAiTopicReads({topic,sina,tools,discovery,isCurrent=()=>true}) {
   const run=read=>Promise.resolve().then(read);
-  return {base:Promise.allSettled([run(topic),run(sina)]),supplement:Promise.allSettled([run(()=>readAiSupplement(tools,{isCurrent})),run(()=>readAiSupplement(discovery,{isCurrent}))])};
+  return Promise.allSettled([
+    run(topic),
+    run(sina),
+    run(()=>readAiSupplement(tools,{isCurrent})),
+    run(()=>readAiSupplement(discovery,{isCurrent})),
+  ]);
 }
 
-export async function scanAiDiscovery(read,{isCurrent=()=>true}={}) {
-  const first=await read({cursor:0});
-  const batches=new Map([[0,first]]),total=first.coverage?.total,step=first.next;
-  if(!Number.isSafeInteger(total) || total<0 || total>2000 || !Array.isArray(first.data) || !Array.isArray(first.feeds))throw Error('ai_discovery_invalid');
-  const jobs=[];
-  if(step!==null) {
-    if(!Number.isSafeInteger(step) || step<=0 || step>total)throw Error('ai_discovery_invalid');
-    for(let cursor=step;cursor<total;cursor+=step)jobs.push(cursor);
-  }
-  let next=0,failedBatches=0;
-  await Promise.all(Array.from({length:Math.min(2,jobs.length)},async()=>{
-    while(next<jobs.length && isCurrent()) {
-      const cursor=jobs[next++];
-      try {
-        const payload=await read({cursor,revision:first.coverage.revision});
-        if(!Array.isArray(payload.data) || !Array.isArray(payload.feeds) || payload.coverage?.revision!==first.coverage.revision)throw Error('ai_discovery_invalid');
-        batches.set(cursor,payload);
-      }catch{failedBatches++;}
-    }
-  }));
-  const ordered=[...batches.entries()].sort((a,b)=>a[0]-b[0]).map(([,payload])=>payload);
-  return {data:ordered.flatMap(x=>x.data),feeds:ordered.flatMap(x=>x.feeds),failedBatches,
-    coverage:{...first.coverage,checked:ordered.reduce((sum,x)=>sum+x.feeds.length,0),failedBatches}};
+export function validateAiDiscoverySnapshot(payload) {
+  const {coverage,data,feeds,next}=payload;
+  if(next!==null || !Array.isArray(data) || !Array.isArray(feeds) ||
+    !Number.isSafeInteger(coverage?.total) || coverage.total<feeds.length ||
+    coverage.checked!==feeds.length)throw Error('ai_discovery_invalid');
+  return payload;
 }
 
 function validSnapshot(value) {
@@ -78,4 +66,16 @@ export function mergeAiServiceStatuses(previous=[],incoming=[],checkedAt=null) {
     const details=aiStatusDetails({incidents:row.incidentDetails,components:row.affectedComponents});
     return [{source,indicator:row.indicator,description:row.description,checkedAt:Number.isFinite(Date.parse(at))?at:null,stale:!fresh,...details}];
   });
+}
+
+// Browser BFCache and suspended iOS Safari timers do not guarantee a fresh
+// auto-refresh tick when a long-hidden tab becomes visible. This pure policy
+// also applies to a Vue keep-alive activation after >=3 minutes away;
+// no background polling or re-read for a rapid route switch.
+export function shouldRevalidateAiAfterResume({now=Date.now(),hiddenAt=0,lastReadAt=0,persisted=false,activated=false}={}) {
+  if(!Number.isFinite(now) || !Number.isFinite(lastReadAt) || lastReadAt<=0 ||
+    now<lastReadAt || now-lastReadAt<180000)return false;
+  const hiddenLongEnough=Number.isFinite(hiddenAt) && hiddenAt>0 &&
+    now>=hiddenAt && now-hiddenAt>=180000;
+  return hiddenLongEnough || Boolean(persisted) || Boolean(activated);
 }

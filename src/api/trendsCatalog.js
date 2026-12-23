@@ -6,6 +6,9 @@ import {
 } from "@/utils/trendsCatalogSurfaceMerge.mjs";
 
 const CACHE_KEY = "dailyhot:trends-source-catalog:v4";
+const OUTAGE_RECOVERABLE_LEGACY_SOURCES = new Set([
+  "douyin", "weibo", "baidu", "zhihu", "toutiao", "qq-news",
+]);
 const STALE_MS = 24 * 60 * 60 * 1000;
 const REVALIDATE_MS = 5 * 60 * 1000;
 const catalogRefreshUrl = (url, force = false) => {
@@ -46,6 +49,14 @@ const cachedCatalog = () => {
   try {
     const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
     if (!cached?.catalog || !Number.isFinite(cached?.storedAt)) return null;
+    // A prior outage could persist a Directory-only snapshot with zero
+    // readable surfaces and hide every homepage ranking on the next load.
+    // Do not promote this poisoned cache back into Store authority.
+    const sources = cached.catalog.sources;
+    if (Array.isArray(sources) &&
+        sources.some(source => OUTAGE_RECOVERABLE_LEGACY_SOURCES.has(source?.key)) &&
+        !sources.some(source => source?.publicAvailable === true ||
+          source?.displayAvailable === true)) return null;
     return cached;
   } catch {
     return null;
@@ -61,23 +72,76 @@ const persistCatalog = (catalog) => {
   }
 };
 
+// Production's same-origin Node proxy may become unreachable while the
+// same public Catalog remains reachable from this site's explicitly CORS-
+// admitted origin. No alternate host, credentials, redirect or 4xx fallback.
+const mayReadDirectCatalog = (url) => {
+  try {
+    const target = new URL(url);
+    if (target.protocol !== "https:" || target.username || target.password ||
+        target.search || target.hash) return false;
+    const configuredEndpoints = [
+      DIRECTORY_API ? DIRECTORY_API + "/catalog.json" : "",
+      PUBLIC_API ? PUBLIC_API + "/catalog" : "",
+      DISPLAY_API ? DISPLAY_API + "/catalog" : "",
+    ];
+    // An untrusted URL never creates its own permission: compare against
+    // the exact existing deployment-configured, read-only HTTPS endpoints.
+    return configuredEndpoints.some((configured) => {
+      if (!configured) return false;
+      const allowed = new URL(configured);
+      return allowed.protocol === "https:" && !allowed.username &&
+        !allowed.password && !allowed.search && !allowed.hash &&
+        allowed.origin === target.origin && allowed.pathname === target.pathname;
+    });
+  } catch {
+    return false;
+  }
+};
+const isCatalogTransportFailure = (error) =>
+  error?.name === "AbortError" || error?.name === "TypeError" ||
+  /^trends_catalog_http_5\d\d$/.test(String(error?.message || ""));
+
 const fetchJsonCatalog = async (url, { force = false } = {}) => {
   if (!url) return null;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), import.meta.env.PROD ? 4500 : 2200);
+  const attempt = async (targetUrl, direct = false) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), direct ? 3000 :
+      import.meta.env.PROD ? 4500 : 2200);
+    try {
+      const response = await fetch(targetUrl, {
+        headers: { Accept: "application/json" },
+        credentials: direct ? "omit" : import.meta.env.PROD ? "same-origin" : "omit",
+        ...(direct ? { redirect: "error" } : {}),
+        ...(force ? { cache: "no-store" } : {}),
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error("trends_catalog_http_" + response.status);
+      const catalog = await response.json();
+      if (!Array.isArray(catalog?.sources)) throw new Error("trends_catalog_invalid_payload");
+      return catalog;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const readWithSafeDirectRecovery = async () => {
+    try {
+      return await attempt(catalogReadUrl(url, force));
+    } catch (error) {
+      if (!import.meta.env.PROD || !mayReadDirectCatalog(url) ||
+          !isCatalogTransportFailure(error)) throw error;
+      return attempt(url, true);
+    }
+  };
+  // Only authoritative Display transport errors receive an additional
+  // bounded retry. Never retry or downgrade a provider 4xx/schema denial.
+  if (url !== DISPLAY_API + "/catalog") return readWithSafeDirectRecovery();
   try {
-    const response = await fetch(catalogReadUrl(url, force), {
-      headers: { Accept: "application/json" },
-      credentials: import.meta.env.PROD ? "same-origin" : "omit",
-      ...(force ? { cache: "no-store" } : {}),
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error("trends_catalog_http_" + response.status);
-    const catalog = await response.json();
-    if (!Array.isArray(catalog?.sources)) throw new Error("trends_catalog_invalid_payload");
-    return catalog;
-  } finally {
-    clearTimeout(timer);
+    return await readWithSafeDirectRecovery();
+  } catch (error) {
+    if (error?.name !== "AbortError" && error?.name !== "TypeError") throw error;
+    await new Promise(resolve => setTimeout(resolve, 350));
+    return readWithSafeDirectRecovery();
   }
 };
 
@@ -119,6 +183,14 @@ const fetchCatalog = async () => {
     publicResult.status === "fulfilled" ? publicResult.value : null;
   let displayCatalog =
     displayResult.status === "fulfilled" ? displayResult.value : null;
+  // Directory describes possible sources, not permission to read rankings.
+  // When BOTH read surfaces fail, a directory-only projection would mark
+  // every managed homepage card unavailable despite working legacy APIs.
+  // Preserve the last coherent Catalog or static cold-start sources.
+  // Individual reads still fail closed for 401/403/404 and bad variants.
+  if (!publicCatalog && !displayCatalog) {
+    throw new Error("trends_read_catalog_surfaces_unavailable");
+  }
   const surfaceStatus =
     statusResult.status === "fulfilled" ? statusResult.value : null;
   const displayStatus = surfaceStatus?.firstPartyDisplay || null;
@@ -148,13 +220,21 @@ const fetchCatalog = async () => {
   }
 
   const cachedSnapshot = cachedCatalog()?.catalog || null;
+  // A current authoritative rejection must outrank yesterday's cached
+  // Display availability. Status counts are not an authorization signal.
+  const displayExplicitlyDenied =
+    displayResult.status === "rejected" &&
+    /^trends_catalog_http_(401|403|404)$/.test(
+      String(displayResult.reason?.message || ""),
+    );
   const coherentCachedCatalog =
-    !displayStatus ||
-    mergedCatalogSurfaceMatchesStatus(
-      cachedSnapshot,
-      displayStatus,
-      "displayAvailable",
-    )
+    !displayExplicitlyDenied &&
+    (!displayStatus ||
+      mergedCatalogSurfaceMatchesStatus(
+        cachedSnapshot,
+        displayStatus,
+        "displayAvailable",
+      ))
       ? cachedSnapshot
       : null;
   const catalog = mergeDirectoryAndReadCatalogs({
@@ -190,14 +270,18 @@ const revalidateCatalog = (fallbackCatalog = null) => {
   return loadingPromise;
 };
 
-export const preloadTrendsSourceCatalog = async () => {
+export const preloadTrendsSourceCatalog = async ({ waitForRevalidation = false } = {}) => {
   const cached = cachedCatalog();
   const age = cached ? Date.now() - cached.storedAt : Number.POSITIVE_INFINITY;
   const fallbackCatalog = cached?.catalog && age <= STALE_MS ? cached.catalog : null;
   if (fallbackCatalog) {
     applyTrendsSourceCatalog(fallbackCatalog);
-    void revalidateCatalog(fallbackCatalog);
-    return fallbackCatalog;
+    const revalidating = revalidateCatalog(fallbackCatalog);
+    // Ordinary pages can render immediately from cached taxonomy. A Display-
+    // only source absent from that cache must await the *actual* admission
+    // revalidation; returning stale cache while refreshing asynchronously
+    // would fail the first ranking request even when the latest catalog is OK.
+    return waitForRevalidation ? revalidating : fallbackCatalog;
   }
   return revalidateCatalog(null);
 };

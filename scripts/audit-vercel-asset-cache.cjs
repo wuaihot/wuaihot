@@ -15,13 +15,19 @@ const shouldMatch = [
   "/assets/AiTopic-e3870cc9.css",
   "/assets/icon-7dc5a0b1.webp",
   "/assets/font-a1b2c3d4.woff2",
+  "/assets/index-60zB9kTG.js",
+  "/assets/index-DnzoQGSi.css",
+  "/assets/light-H-JELSmi.js",
+  "/assets/index-1234ABCD.js",
 ];
 const shouldNotMatch = [
   "/assets/index.js",
   "/assets/index-94632cec.js.map",
   "/assets/legacy-version.css",
   "/assets/icon-xyz.webp",
-  "/assets/index-1234ABCD.js",
+  "/assets/index-1234ABC.js",
+  "/assets/index-1234ABCDE.js",
+  "/assets/index-DnzoQGSi.css.map",
   "/sw.js",
   "/index.html",
   "/manifest.webmanifest",
@@ -55,6 +61,16 @@ assert.equal(
   "a missing hashed JS/CSS asset must not inherit one-year immutable caching"
 );
 assert.notEqual(routes[missingIndex].continue, true, "404 must end routing");
+if (process.argv.includes("--dist")) {
+  const assetDir = "dist/assets";
+  assert.ok(fs.existsSync(assetDir), "built assets directory must exist");
+  const builtFiles = fs.readdirSync(assetDir).filter((name) => /\.(?:js|css)$/.test(name));
+  assert.ok(builtFiles.length > 0, "built JS/CSS files must exist");
+  const unmatched = builtFiles.filter((name) => !matcher.test(`/assets/${name}`));
+  assert.deepEqual(unmatched, [], "every generated JS/CSS asset must have immutable cache headers");
+  console.log(`VERCEL_HASHED_DIST_OK: ${builtFiles.length} generated JS/CSS files covered`);
+}
+
 console.log(
   "VERCEL_HASHED_ASSET_CACHE_OK: hashed JS/CSS immutable; missing assets 404 no-store; API, SW and SPA unaffected"
 );
