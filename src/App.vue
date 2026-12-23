@@ -54,6 +54,7 @@
       />
       <AdSenseBanner v-if="adsenseSlotEnabled" />
       <Footer class="site-footer" />
+      <MobileBottomBar />
       <AnalyticsConsent />
       <HotboardManager
         v-if="hotboardManagerOpen"
@@ -138,6 +139,9 @@ const SettingsModal = defineAsyncComponent(
 );
 const AdSenseBanner = defineAsyncComponent(
   () => import("@/components/AdSenseBanner.vue"),
+);
+const MobileBottomBar = defineAsyncComponent(
+  () => import("@/components/MobileBottomBar.vue"),
 );
 const adsenseSlotEnabled = Boolean(getAdSenseConfig().slotDisplay);
 const hotboardManagerOpen = ref(false);
@@ -833,5 +837,8 @@ onBeforeUnmount(() => {
 }
 .navigation-drawer-body { height: 100%; }
 @media (max-width: 1099px) { .app-layout .reading-shell { display: block; } }
+@media (max-width: 768px) {
+  .app-layout :deep(.site-footer) { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+}
 @media (prefers-reduced-motion: reduce) { .app-layout main { transition: none; } }
 </style>

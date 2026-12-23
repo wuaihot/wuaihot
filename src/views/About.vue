@@ -119,6 +119,10 @@ import { useI18n } from "vue-i18n";
 import { mainStore } from "@/store";
 import { getDisplayVersion } from "@/utils/cache";
 import { getSourceLabel } from "@/utils/sourceLabels";
+import shotMainLight from "../../screenshots/main.webp";
+import shotMainDark from "../../screenshots/main-dark.webp";
+import shotAiTopic from "../../screenshots/ai-topic.webp";
+import shotAiQuota from "../../screenshots/ai-quota-radar.webp";
 import {
   buildCategoryPath,
   buildFixedLocalePath,
@@ -217,10 +221,10 @@ const bentoCards = computed(() => [
 
 const activePreview = ref("home-light");
 const previewTabs = computed(() => [
-  { id: "home-light", label: isEn.value ? "Home · Light" : "首页 · 亮色模式", src: "/screenshots/main.webp", caption: isEn.value ? "wuaihot live dashboard — Light theme" : "吾爱热榜首页总览 · 亮色模式实景" },
-  { id: "home-dark", label: isEn.value ? "Home · Dark" : "首页 · 暗色模式", src: "/screenshots/main-dark.webp", caption: isEn.value ? "wuaihot live dashboard — Dark theme" : "吾爱热榜首页总览 · 暗色模式实景" },
-  { id: "ai-topic", label: isEn.value ? "AI Hub" : "AI 热点专题", src: "/screenshots/ai-topic.webp", caption: isEn.value ? "Global AI Model Board, official updates & AI builders" : "全球 AI 模型榜、官方一手动态与 AI 人物同屏" },
-  { id: "ai-quota", label: isEn.value ? "AI Quota Radar" : "AI 额度重置雷达", src: "/screenshots/ai-quota-radar.webp", caption: isEn.value ? "Real-time quota reset & status radar for Claude, Codex, Gemini, Grok" : "AI 额度重置雷达 · 四平台清零公告、重置卡与社区异常线索" },
+  { id: "home-light", label: isEn.value ? "Home · Light" : "首页 · 亮色模式", src: shotMainLight, caption: isEn.value ? "wuaihot live dashboard — Light theme" : "吾爱热榜首页总览 · 亮色模式实景" },
+  { id: "home-dark", label: isEn.value ? "Home · Dark" : "首页 · 暗色模式", src: shotMainDark, caption: isEn.value ? "wuaihot live dashboard — Dark theme" : "吾爱热榜首页总览 · 暗色模式实景" },
+  { id: "ai-topic", label: isEn.value ? "AI Hub" : "AI 热点专题", src: shotAiTopic, caption: isEn.value ? "Global AI Model Board, official updates & AI builders" : "全球 AI 模型榜、官方一手动态与 AI 人物同屏" },
+  { id: "ai-quota", label: isEn.value ? "AI Quota Radar" : "AI 额度重置雷达", src: shotAiQuota, caption: isEn.value ? "Real-time quota reset & status radar for Claude, Codex, Gemini, Grok" : "AI 额度重置雷达 · 四平台清零公告、重置卡与社区异常线索" },
 ]);
 const currentPreview = computed(
   () => previewTabs.value.find((t) => t.id === activePreview.value) || previewTabs.value[0],
@@ -422,7 +426,19 @@ const visibleSourceGroups = computed(() =>
   .about-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 600px) {
+  .about-page { gap: 20px; padding-bottom: 12px; }
   .about-hero { padding: 16px; }
   .about-hero__bento { grid-template-columns: minmax(0, 1fr); }
+  .preview-tabs, .source-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+  .preview-tabs::-webkit-scrollbar, .source-filters::-webkit-scrollbar { display: none; }
+  .preview-pill { flex: 0 0 auto; min-height: 36px; padding: 6px 13px; touch-action: manipulation; }
+  .source-chip { min-height: 32px; display: inline-flex; align-items: center; touch-action: manipulation; }
+  .about-btn { min-height: 42px; flex: 1 1 auto; touch-action: manipulation; }
 }
 </style>

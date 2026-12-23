@@ -1,6 +1,10 @@
 <template>
   <div ref="homeRef" class="home">
-    <div v-if="isHomeRoute && canRecoverXhs" class="xhs-visibility-notice" role="status">
+    <HomeAggregatedHub
+      v-if="isHomeRoute && !searchQuery"
+      v-model="homeViewMode"
+    />
+    <div v-if="isHomeRoute && canRecoverXhs && showCardWall" class="xhs-visibility-notice" role="status">
       <span>{{ xhsVisibilityCopy.hidden }}</span>
       <n-button size="small" secondary class="no-card-drag" @click.stop="restoreXhs">
         {{ xhsVisibilityCopy.restore }}
@@ -10,7 +14,7 @@
       站点未完工
     </n-alert> -->
     <div
-      v-if="showAllSplitDirectory"
+      v-if="showCardWall && showAllSplitDirectory"
       class="all-split-layout"
     >
 
@@ -57,7 +61,7 @@
       </div>
     </div>
     <draggable
-      v-else-if="sortableNews[0]"
+      v-else-if="showCardWall && sortableNews[0]"
       v-model="sortableNews"
       class="news-grid"
       :class="{ 'is-compact': store.compactMode }"
@@ -119,10 +123,12 @@
 </template>
 
 <script setup>
+import { defineAsyncComponent } from "vue";
 import { mainStore } from "@/store";
 import HotList from "@/components/HotList.vue";
 import CatalogCardViewport from "@/components/CatalogCardViewport.vue";
 import DirectorySourceCard from "@/components/DirectorySourceCard.vue";
+const HomeAggregatedHub = defineAsyncComponent(() => import("@/components/HomeAggregatedHub.vue"));
 import draggable from "vuedraggable";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
@@ -361,6 +367,23 @@ const forcedCategoryName = computed(() =>
 );
 const isHomeRoute = computed(() =>
   ["home", "home-locale"].includes(String(route.name || "")),
+);
+const HOME_VIEW_MODE_KEY = "dailyhot:home-view-mode";
+const readInitialHomeViewMode = () => {
+  if (typeof window === "undefined") return "hybrid";
+  try {
+    const saved = window.localStorage?.getItem(HOME_VIEW_MODE_KEY);
+    if (saved === "hybrid" || saved === "aggregated" || saved === "cards") return saved;
+  } catch {}
+  return "hybrid";
+};
+const homeViewMode = ref(readInitialHomeViewMode());
+watch(homeViewMode, (val) => {
+  if (typeof window === "undefined") return;
+  try { window.localStorage?.setItem(HOME_VIEW_MODE_KEY, val); } catch {}
+});
+const showCardWall = computed(() =>
+  !isHomeRoute.value || Boolean(searchQuery.value) || homeViewMode.value !== "aggregated",
 );
 const isCategoryRoute = computed(() =>
   ["category", "category-locale"].includes(String(route.name || "")),
@@ -1027,6 +1050,10 @@ const reset = () => {
 
     &.is-compact {
       gap: 10px 12px;
+    }
+
+    @media (max-width: 768px) {
+      gap: 12px;
     }
   }
 

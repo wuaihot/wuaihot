@@ -323,10 +323,10 @@ onBeforeUnmount(() => {
   transition-delay: 0.18s;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .floating-actions {
     right: max(12px, env(safe-area-inset-right)) !important;
-    bottom: max(12px, env(safe-area-inset-bottom)) !important;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 

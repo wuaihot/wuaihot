@@ -32,4 +32,8 @@ onBeforeUnmount(disconnect);
 .is-compact .catalog-card-placeholder { height:376px; padding:10px 12px; }
 .catalog-card-placeholder strong { display:block; font-size:14px; font-weight:500; margin-bottom:24px; }
 .catalog-card-placeholder__lines { height:275px; opacity:.45; background:repeating-linear-gradient(to bottom,var(--n-action-color) 0,var(--n-action-color) 14px,transparent 14px,transparent 29px); }
+@media (max-width: 768px) {
+  .catalog-card-placeholder { height:340px; padding:12px; }
+  .catalog-card-placeholder__lines { height:220px; }
+}
 </style>

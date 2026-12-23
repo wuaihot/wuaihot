@@ -180,9 +180,12 @@ onBeforeUnmount(()=>{clearInterval(timeInterval.value);clearInterval(countdownTi
 @media(hover:none) { .header-tip::after { display:none; } }
 @media(max-width:1100px) { .header-layout { gap:12px; }.logo__text { display:none; } }
 @media(max-width:768px) {
- .app-header { padding-inline:10px; }.header-layout { grid-template-columns:auto minmax(0,1fr); gap:0 8px; min-height:96px; padding-top:4px; }
- .header-brand { grid-column:1; grid-row:1; gap:3px; }.header-tools { grid-column:2; grid-row:1; gap:4px; }.header-tools :deep(.header-control-btn),.header-github-link { width:32px; height:36px; }
- .header-layout :deep(.content-navigation) { grid-column:1/-1; grid-row:2; width:100%; justify-content:space-between; }
+ .app-header { padding-inline:10px; }.header-layout { grid-template-columns:auto minmax(0,1fr); gap:0 8px; min-height:86px; padding-top:4px; }
+ .header-brand { grid-column:1; grid-row:1; gap:3px; }.header-tools { grid-column:2; grid-row:1; gap:4px; }.header-tools :deep(.header-control-btn),.header-github-link { width:34px; height:36px; touch-action:manipulation; }
+ .header-layout :deep(.content-navigation) { grid-column:1/-1; grid-row:2; width:100%; justify-content:flex-start; -webkit-overflow-scrolling:touch; scroll-snap-type:x proximity; }
  .logo img { width:34px; height:34px; }
+}
+@media(max-width:480px) {
+ .header-github-link { display:none; }
 }
 </style>

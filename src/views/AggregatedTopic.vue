@@ -46,7 +46,67 @@
             <n-button size="small" tertiary :loading="loading" @click="loadTopic(true)">{{ ui.refresh }}</n-button>
           </div>
         </div>
+        <div class="mobile-filter-bar" role="group" :aria-label="ui.filters">
+          <div class="mobile-lane-pills">
+            <button
+              v-for="opt in laneOptions"
+              :key="opt.value"
+              type="button"
+              class="mobile-lane-pill"
+              :class="{ 'is-active': activeLane === opt.value }"
+              @click="activeLane = opt.value"
+            >{{ opt.label }}<span v-if="opt.count"> {{ opt.count }}</span></button>
+          </div>
+          <button
+            type="button"
+            class="mobile-filter-trigger"
+            :class="{ 'has-active': mobileActiveFilterCount > 0 }"
+            @click="mobileFilterOpen = true"
+          >
+            {{ ui.filters }}<em v-if="mobileActiveFilterCount > 0">{{ mobileActiveFilterCount }}</em>
+          </button>
+        </div>
       </div>
+      <n-drawer v-model:show="mobileFilterOpen" placement="bottom" :height="380" :auto-focus="false">
+        <n-drawer-content :title="ui.filters" closable>
+          <div class="mobile-sheet-filters">
+            <label class="mobile-sheet-row">
+              <span>{{ ui.source }}</span>
+              <select v-model="activeSource" class="mobile-sheet-select">
+                <option v-for="opt in sourceOptions" :key="opt.value" :value="opt.value">
+                  {{ opt.label }}{{ opt.count ? ` (${opt.count})` : "" }}
+                </option>
+              </select>
+            </label>
+            <label class="mobile-sheet-row">
+              <span>{{ ui.sort }}</span>
+              <select v-model="activeSort" class="mobile-sheet-select">
+                <option v-for="opt in sortOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+              </select>
+            </label>
+            <label class="mobile-sheet-row">
+              <span>{{ ui.perPage }}</span>
+              <select v-model.number="pageSize" class="mobile-sheet-select">
+                <option v-for="opt in pageSizeOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+              </select>
+            </label>
+            <div v-if="multiSourceCount > 0" class="mobile-sheet-row">
+              <span>{{ ui.resonant }} ({{ multiSourceCount }})</span>
+              <button
+                type="button"
+                class="confirmed-toggle"
+                :class="{ active: activeResonant }"
+                :aria-pressed="activeResonant"
+                @click="activeResonant = !activeResonant"
+              >{{ activeResonant ? ui.all : ui.resonant }}</button>
+            </div>
+            <div class="mobile-sheet-footer">
+              <button v-if="hasFilters" type="button" class="reset-filter" @click="resetFilters">{{ ui.reset }}</button>
+              <button type="button" class="mobile-sheet-done" @click="mobileFilterOpen = false">{{ ui.open ? "完成" : "Done" }}</button>
+            </div>
+          </div>
+        </n-drawer-content>
+      </n-drawer>
       <TopicLaneGrid
         v-if="featuredLanes.length"
         :lanes="featuredLanes"
@@ -180,6 +240,13 @@ const activeResonant = ref(false);
 const currentPage = ref(1);
 const pageSize = ref(30);
 const PAGE_SIZE_VALUES = [20, 30, 50, 100];
+const mobileFilterOpen = ref(false);
+const mobileActiveFilterCount = computed(() =>
+  (activeSource.value !== "all" ? 1 : 0) +
+  (activeSort.value !== "smart" ? 1 : 0) +
+  (activeResonant.value ? 1 : 0) +
+  (pageSize.value !== 30 ? 1 : 0),
+);
 
 const totalConfiguredSources = computed(() =>
   (config.value?.lanes || []).reduce((acc, l) => acc + (l.sources?.length || 0), 0),
@@ -417,7 +484,8 @@ const loadTopic = async (force = false) => {
         } catch {}
       }
     };
-    await Promise.all(Array.from({ length: Math.min(8, tasks.length) }, () => worker()));
+    const workerCap = typeof window !== "undefined" && window.innerWidth <= 768 ? 4 : 8;
+    await Promise.all(Array.from({ length: Math.min(workerCap, tasks.length) }, () => worker()));
     clearTimeout(flushTimer);
     flush();
     if (seq !== reqSeq) return;
@@ -495,10 +563,28 @@ onBeforeUnmount(() => window.removeEventListener(DATA_REFRESH_EVENT, onGlobalRef
 .agg-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px 2px; border-top: 1px solid var(--n-border-color); color: var(--n-text-color-3); font-size: 11px; }
 .topic-loading { padding: 10px 2px; }
 .topic-empty { padding: 36px 0; }
+.mobile-filter-bar { display: none; }
+.mobile-sheet-filters { display: flex; flex-direction: column; gap: 14px; }
+.mobile-sheet-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13.5px; color: var(--n-text-color-2); }
+.mobile-sheet-select { min-height: 38px; min-width: 170px; padding: 0 10px; border: 1px solid var(--n-border-color); border-radius: 8px; background: var(--n-color); color: var(--n-text-color); font-size: 13.5px; }
+.mobile-sheet-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--n-border-color); }
+.mobile-sheet-done { min-height: 38px; padding: 0 18px; border: 1px solid var(--n-primary-color, #ea444d); border-radius: 8px; background: var(--n-primary-color, #ea444d); color: #ffffff; font-size: 13.5px; font-weight: 700; cursor: pointer; box-shadow: none; touch-action: manipulation; }
 @media (max-width: 720px) {
-  .topic-workspace-summary { flex-direction: column; align-items: flex-start; gap: 10px; }
-  .hero-stats { justify-items: start; }
-  .agg-item { grid-template-columns: 24px minmax(0, 1fr); }
+  .topic-section { padding: 12px; border-radius: 12px; }
+  .topic-workspace-summary { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .hero-stats { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .hero-stats strong { font-size: 22px; }
+  .toolbar-filters { display: none; }
+  .toolbar-actions :deep(.page-width-menu) { display: none; }
+  .mobile-filter-bar { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .mobile-lane-pills { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .mobile-lane-pills::-webkit-scrollbar { display: none; }
+  .mobile-lane-pill { flex: 0 0 auto; min-height: 34px; padding: 0 11px; border: 1px solid var(--n-border-color); border-radius: 999px; background: transparent; color: var(--n-text-color-2); font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; box-shadow: none; touch-action: manipulation; }
+  .mobile-lane-pill.is-active { border-color: var(--n-primary-color, #ea444d); background: rgba(234, 68, 77, 0.1); color: var(--n-primary-color, #ea444d); }
+  .mobile-filter-trigger { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 11px; border: 1px solid var(--n-border-color); border-radius: 999px; background: transparent; color: var(--n-text-color); font-size: 12.5px; font-weight: 650; cursor: pointer; white-space: nowrap; box-shadow: none; touch-action: manipulation; }
+  .mobile-filter-trigger.has-active { border-color: var(--n-primary-color, #ea444d); color: var(--n-primary-color, #ea444d); }
+  .mobile-filter-trigger em { display: inline-flex; align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--n-primary-color, #ea444d); color: #fff; font-style: normal; font-size: 10px; font-weight: 700; }
+  .agg-item { grid-template-columns: 24px minmax(0, 1fr); padding: 12px 2px; }
   .agg-open { display: none; }
 }
 </style>
